@@ -5,7 +5,11 @@ description = "End-to-end LLMOps recap practice: a RAG assistant over MLOps tool
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
+    "dvc[s3]>=3.67.1",
+    "great-expectations>=1.25.0",
     "openai>=1.0",
+    "pandas>=3.1.2",
+    "pyarrow>=26.0.1",
     "pydantic-settings>=2.0",
 ]
 
