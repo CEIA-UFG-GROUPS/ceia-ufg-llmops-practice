@@ -15,6 +15,7 @@ The tracking URI comes from `Settings.mlflow_tracking_uri` (env
 
 import logging
 import math
+import re
 import urllib.parse
 import urllib.request
 from pathlib import Path
@@ -60,6 +61,31 @@ def _model_params(model: Pipeline) -> dict[str, str]:
     }
 
 
+def _metric_slug(name: str) -> str:
+    """MLflow-friendly metric suffix: `deploy-strategies` -> `deploy_strategies`."""
+    return re.sub(r"[^0-9A-Za-z_]", "_", name)
+
+
+def _split_metrics(metrics: dict) -> tuple[dict[str, float], dict[str, str]]:
+    """Numeric metrics and string tags from `evaluate_classifier`'s output.
+
+    Nested dicts are flattened: `accuracy_by_topic={"dvc": 0.9}` becomes the
+    metric `accuracy_dvc`. String values (`best_topic`, `worst_topic`) become tags.
+    """
+    numbers: dict[str, float] = {}
+    tags: dict[str, str] = {}
+    for key, value in metrics.items():
+        if isinstance(value, dict):
+            prefix = key.removesuffix("_by_topic")
+            for sub, sub_value in value.items():
+                numbers[f"{prefix}_{_metric_slug(str(sub))}"] = float(sub_value)
+        elif isinstance(value, str):
+            tags[key] = value
+        else:
+            numbers[key] = float(value)
+    return numbers, tags
+
+
 def champion_version(*, settings: Settings | None = None) -> str | None:
     """Version currently holding the `champion` alias, or None."""
     client = _configure(settings)
@@ -80,13 +106,17 @@ def _champion_accuracy(client: MlflowClient) -> float | None:
 
 def log_and_register_classifier(
     model: Pipeline,
-    metrics: dict[str, float],
+    metrics: dict,
     shap_png: Path,
     *,
     promote_if_better: bool = True,
     settings: Settings | None = None,
 ) -> str:
     """Log a training run, register the model and maybe promote it to `champion`.
+
+    `metrics` is `evaluate_classifier`'s output: each `accuracy_by_topic` entry
+    is logged as the metric `accuracy_<topic>` (slug sanitised) and
+    `best_topic`/`worst_topic` as run tags.
 
     Returns the new registered model version. With `promote_if_better`, the
     `champion` alias moves to it when `metrics["accuracy"]` is >= the current
@@ -96,7 +126,10 @@ def log_and_register_classifier(
     mlflow.set_experiment(CLASSIFIER_EXPERIMENT)
     with mlflow.start_run():
         mlflow.log_params(_model_params(model))
-        mlflow.log_metrics({k: float(v) for k, v in metrics.items()})
+        numbers, tags = _split_metrics(metrics)
+        mlflow.log_metrics(numbers)
+        if tags:
+            mlflow.set_tags(tags)
         mlflow.log_artifact(str(shap_png))
         info = mlflow.sklearn.log_model(
             model,

@@ -16,9 +16,9 @@ from llmops_recap.tracking.registry import (
 @pytest.fixture(scope="module")
 def model():
     rows = [
-        {"question": q, "topic": t, "lang": "en"}
+        {"question": q, "topic": t, "lang": "pt"}
         for t, words in {"dvc": "dvc push remote", "monitoring": "evidently drift report"}.items()
-        for q in (f"how to use {words}?", f"what is {words}?", f"why {words}?")
+        for q in (f"como usar {words}?", f"o que é {words}?", f"por que {words}?")
     ]
     return train_topic_classifier(pd.DataFrame(rows))
 
@@ -62,6 +62,27 @@ def test_run_logs_metrics_params_and_shap(tmp_mlflow, model, png):
     assert run.data.metrics["fairness_gap"] == pytest.approx(0.1)
     assert any(k.startswith("clf__") for k in run.data.params)
     assert "shap.png" in {a.path for a in client.list_artifacts(run.info.run_id)}
+
+
+def test_run_logs_accuracy_per_topic_and_best_worst_tags(tmp_mlflow, model, png):
+    import mlflow
+
+    metrics = {
+        "accuracy": 0.8,
+        "accuracy_by_topic": {"dvc": 1.0, "deploy-strategies": 0.6},
+        "best_topic": "dvc",
+        "worst_topic": "deploy-strategies",
+        "fairness_gap": 0.4,
+    }
+    log_and_register_classifier(model, metrics, png)
+    client = mlflow.MlflowClient()
+    exp = client.get_experiment_by_name(registry.CLASSIFIER_EXPERIMENT)
+    (run,) = client.search_runs([exp.experiment_id])
+    assert run.data.metrics["accuracy_dvc"] == pytest.approx(1.0)
+    assert run.data.metrics["accuracy_deploy_strategies"] == pytest.approx(0.6)
+    assert run.data.metrics["fairness_gap"] == pytest.approx(0.4)
+    assert run.data.tags["best_topic"] == "dvc"
+    assert run.data.tags["worst_topic"] == "deploy-strategies"
 
 
 def test_register_and_load_prompts(tmp_mlflow):

@@ -9,7 +9,7 @@ from llmops_recap.classifier.train import (
 )
 from llmops_recap.topics import TOPICS
 
-# Two keyword phrases per topic; PT and EN templates turn them into 6 questions per topic.
+# Two keyword phrases per topic; six PT-BR templates turn them into 6 questions per topic.
 KEYWORDS: dict[str, tuple[str, str]] = {
     "kubernetes": ("kubernetes pod", "kubectl cluster"),
     "mcp": ("mcp server", "mcp tools"),
@@ -26,8 +26,14 @@ KEYWORDS: dict[str, tuple[str, str]] = {
     "explainability": ("shap values", "explicabilidade shap"),
 }
 
-PT_TEMPLATES = ("como usar {k} no projeto?", "o que é {k}?", "qual o papel de {k}?")
-EN_TEMPLATES = ("how do I use {k}?", "what is {k}?", "why use {k} here?")
+TEMPLATES = (
+    "como usar {k} no projeto?",
+    "o que é {k}?",
+    "qual o papel de {k}?",
+    "por que usar {k} aqui?",
+    "como configurar {k}?",
+    "quando devo usar {k}?",
+)
 
 
 @pytest.fixture(scope="module")
@@ -35,12 +41,9 @@ def train_df() -> pd.DataFrame:
     rows = []
     for topic in TOPICS:
         k1, k2 = KEYWORDS[topic]
-        for i, tpl in enumerate(PT_TEMPLATES):
+        for i, tpl in enumerate(TEMPLATES):
             q = tpl.format(k=k1 if i % 2 else k2)
             rows.append({"question": q, "topic": topic, "lang": "pt"})
-        for i, tpl in enumerate(EN_TEMPLATES):
-            q = tpl.format(k=k2 if i % 2 else k1)
-            rows.append({"question": q, "topic": topic, "lang": "en"})
     return pd.DataFrame(rows)
 
 
@@ -65,14 +68,46 @@ def test_predict_topic_returns_probability(model):
 
 def test_fairness_gap_reported(model, train_df):
     r = evaluate_classifier(model, train_df)
-    assert set(r) >= {"accuracy", "accuracy_pt", "accuracy_en", "fairness_gap"}
-    assert r["fairness_gap"] == pytest.approx(abs(r["accuracy_pt"] - r["accuracy_en"]))
+    assert set(r) >= {
+        "accuracy",
+        "accuracy_by_topic",
+        "best_topic",
+        "worst_topic",
+        "fairness_gap",
+    }
+    assert set(r["accuracy_by_topic"]) == set(TOPICS)
+    by_topic = r["accuracy_by_topic"]
+    assert by_topic[r["best_topic"]] == max(by_topic.values())
+    assert by_topic[r["worst_topic"]] == min(by_topic.values())
+    assert r["fairness_gap"] == pytest.approx(
+        by_topic[r["best_topic"]] - by_topic[r["worst_topic"]]
+    )
     assert 0.0 <= r["accuracy"] <= 1.0
 
 
+def test_fairness_gap_is_best_minus_worst_topic():
+    class Fixed:
+        def predict(self, questions):
+            return ["dvc", "dvc", "dvc", "dvc"]
+
+    df = pd.DataFrame({"question": ["a", "b", "c", "d"], "topic": ["dvc", "dvc", "mcp", "mcp"]})
+    r = evaluate_classifier(Fixed(), df)
+    assert r["accuracy_by_topic"] == {"dvc": 1.0, "mcp": 0.0}
+    assert (r["best_topic"], r["worst_topic"]) == ("dvc", "mcp")
+    assert r["fairness_gap"] == pytest.approx(1.0)
+    assert r["accuracy"] == pytest.approx(0.5)
+
+
 def test_shap_top_token_is_keyword(model):
-    toks = explain_question(model, "canary deploy rollout")
+    toks = explain_question(model, "como fazer o rollout do canary deploy?")
     assert any(t in {"canary", "deploy", "rollout"} for t, _ in toks[:3])
+
+
+def test_shap_tokens_are_question_words_not_char_ngrams(model):
+    question = "como fazer o rollout do canary deploy?"
+    words = set(question.rstrip("?").split())
+    for token, _ in explain_question(model, question, top_n=20):
+        assert set(token.split()) <= words
 
 
 def test_shap_tokens_sorted_by_contribution(model):

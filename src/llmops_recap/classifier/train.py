@@ -1,8 +1,10 @@
 """Train and evaluate the question topic classifier.
 
-The model is a plain scikit-learn pipeline (word 1-2-gram TF-IDF + logistic
-regression). Fairness is measured as the accuracy gap between Portuguese and
-English questions.
+The model is a plain scikit-learn pipeline: a `FeatureUnion` of word TF-IDF
+(1-2-grams, PT-BR stopwords removed) and character TF-IDF (`char_wb`, 3-5
+characters, robust to inflections and typos), followed by a logistic
+regression. The training data is PT-BR only. Fairness is measured as the
+accuracy gap between the best and the worst topic.
 
 CLI: `python -m llmops_recap.classifier.train` trains on a stratified 80/20
 split, prints the metrics and SHAP explanations for two example questions.
@@ -15,13 +17,18 @@ import pandas as pd
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import train_test_split
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
+
+from llmops_recap.classifier.stopwords import PT_STOPWORDS
 
 RANDOM_STATE = 42
 DEFAULT_DATA_PATH = Path("data/golden/topic_train.jsonl")
 EXAMPLE_QUESTIONS = (
     "Como faço rollback se a versão canary aumentar a taxa de erro?",
-    "How do I check whether the input distribution drifted since last week?",
+    # Kubernetes question (held out in the test split) that the model sends to
+    # deploy-strategies: SHAP blames "deployment", a Kubernetes object whose name
+    # looks like the release vocabulary ("deploy"). Good to discuss in class.
+    "Qual a diferença entre um Deployment e um StatefulSet?",
 )
 
 
@@ -30,11 +37,26 @@ def load_topic_data(path: str | Path = DEFAULT_DATA_PATH) -> pd.DataFrame:
     return pd.read_json(path, lines=True, encoding="utf-8")
 
 
+def build_features() -> FeatureUnion:
+    """Word 1-2-gram TF-IDF without PT-BR stopwords + `char_wb` 3-5-gram TF-IDF."""
+    return FeatureUnion(
+        [
+            (
+                "word",
+                TfidfVectorizer(
+                    ngram_range=(1, 2), stop_words=sorted(PT_STOPWORDS), sublinear_tf=True
+                ),
+            ),
+            ("char", TfidfVectorizer(analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True)),
+        ]
+    )
+
+
 def train_topic_classifier(df: pd.DataFrame) -> Pipeline:
-    """Fit TF-IDF (word 1-2-grams) + LogisticRegression on `df.question` -> `df.topic`."""
+    """Fit word + char TF-IDF features and LogisticRegression on `df.question` -> `df.topic`."""
     model = Pipeline(
         [
-            ("tfidf", TfidfVectorizer(ngram_range=(1, 2), sublinear_tf=True)),
+            ("features", build_features()),
             ("clf", LogisticRegression(max_iter=1000, random_state=RANDOM_STATE)),
         ]
     )
@@ -42,21 +64,24 @@ def train_topic_classifier(df: pd.DataFrame) -> Pipeline:
     return model
 
 
-def _accuracy(y_true: pd.Series, y_pred: pd.Series) -> float:
-    return float((y_true == y_pred).mean()) if len(y_true) else float("nan")
+def evaluate_classifier(model: Pipeline, df: pd.DataFrame) -> dict:
+    """Accuracy overall and per topic, plus the best/worst topic and their gap.
 
-
-def evaluate_classifier(model: Pipeline, df: pd.DataFrame) -> dict[str, float]:
-    """Overall and per-language accuracy plus `fairness_gap = |acc_pt - acc_en|`."""
+    Returns `accuracy`, `accuracy_by_topic` ({topic: accuracy}), `best_topic`,
+    `worst_topic` and `fairness_gap = acc(best) - acc(worst)`. Ties go to the
+    topic that comes first alphabetically.
+    """
     pred = pd.Series(model.predict(df["question"].tolist()), index=df.index)
-    is_pt, is_en = df["lang"] == "pt", df["lang"] == "en"
-    acc_pt = _accuracy(df["topic"][is_pt], pred[is_pt])
-    acc_en = _accuracy(df["topic"][is_en], pred[is_en])
+    correct = pred == df["topic"]
+    by_topic = {str(t): float(v) for t, v in correct.groupby(df["topic"]).mean().items()}
+    best = min(by_topic, key=lambda t: (-by_topic[t], t))
+    worst = min(by_topic, key=lambda t: (by_topic[t], t))
     return {
-        "accuracy": _accuracy(df["topic"], pred),
-        "accuracy_pt": acc_pt,
-        "accuracy_en": acc_en,
-        "fairness_gap": abs(acc_pt - acc_en),
+        "accuracy": float(correct.mean()),
+        "accuracy_by_topic": by_topic,
+        "best_topic": best,
+        "worst_topic": worst,
+        "fairness_gap": by_topic[best] - by_topic[worst],
     }
 
 
@@ -77,12 +102,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     df = load_topic_data(args.data)
-    # Stratify on topic x language so both languages are represented in every topic.
     train_df, test_df = train_test_split(
-        df,
-        test_size=0.2,
-        random_state=RANDOM_STATE,
-        stratify=df["topic"] + "|" + df["lang"],
+        df, test_size=0.2, random_state=RANDOM_STATE, stratify=df["topic"]
     )
     model = train_topic_classifier(train_df)
     metrics = evaluate_classifier(model, test_df)
@@ -90,15 +111,17 @@ def main(argv: list[str] | None = None) -> None:
     print(f"Dados: {len(df)} perguntas (treino {len(train_df)}, teste {len(test_df)})")
     print("Métricas no conjunto de teste:")
     print(f"  accuracy     = {metrics['accuracy']:.3f}")
-    print(f"  accuracy_pt  = {metrics['accuracy_pt']:.3f}")
-    print(f"  accuracy_en  = {metrics['accuracy_en']:.3f}")
-    print(f"  fairness_gap = {metrics['fairness_gap']:.3f}  (|acurácia PT - acurácia EN|)")
+    print("  acurácia por tópico:")
+    for topic, acc in sorted(metrics["accuracy_by_topic"].items(), key=lambda kv: -kv[1]):
+        print(f"    {topic:<20} {acc:.3f}")
+    print(f"  melhor tópico = {metrics['best_topic']}, pior tópico = {metrics['worst_topic']}")
+    print(f"  fairness_gap = {metrics['fairness_gap']:.3f}  (acurácia do melhor - do pior tópico)")
 
     for question in EXAMPLE_QUESTIONS:
         topic, proba = predict_topic(model, question)
         print(f"\nPergunta: {question}")
         print(f"Tópico previsto: {topic} (probabilidade {proba:.2f})")
-        print("Tokens que mais contribuíram (SHAP):")
+        print("Palavras que mais contribuíram (SHAP):")
         for token, value in explain_question(model, question):
             print(f"  {token:<28} {value:+.4f}")
 
