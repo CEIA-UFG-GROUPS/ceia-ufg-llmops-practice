@@ -262,21 +262,21 @@ def test_shap_top_token_is_keyword(train_df):
 ### Task 6: MLflow tracking, registry e avaliação RAG
 
 **Files:**
-- Create: `src/llmops_recap/tracking/registry.py`, `src/llmops_recap/evaluation/{evaluate,judge}.py`, `data/golden/golden_set.jsonl` (~30 itens), `reports/baseline_metrics.json`
+- Create: `src/llmops_recap/tracking/registry.py`, `src/llmops_recap/evaluation/{evaluate,judge}.py`, `data/golden/golden_set.jsonl` (~48 itens: 33 diretos + 15 difíceis — 6 paráfrases PT/EN, 4 que combinam duas docs, 5 fora do corpus), `reports/baseline_metrics.json`
 - Test: `tests/tracking/test_registry.py`, `tests/evaluation/test_evaluate.py`
 
 **Interfaces:**
 - Consumes: Task 5 (`train_topic_classifier`, `evaluate_classifier`, `save_shap_summary`), `Settings`, `llm.chat`
 - Produces:
-  - golden set: `{"question", "expected_sources": [str], "topic", "lang"}`
+  - golden set: `{"question", "expected_sources": [str], "topic", "lang", "out_of_scope"?: bool}` — `out_of_scope` é opcional (default `false`); itens fora do corpus (Terraform, LangChain, Airflow, Spark, Kafka) têm `out_of_scope: true`, `expected_sources: []` e `topic: null`, e o esperado é o assistente recusar.
   - `registry.CLASSIFIER_NAME = "topic-classifier"`, `registry.PROMPT_NAME = "rag-system"`
   - `registry.log_and_register_classifier(model, metrics: dict, shap_png: Path, *, promote_if_better=True) -> str` (versão) — run no experimento `topic-classifier`; seta alias `champion` só se `accuracy` ≥ a do champion atual.
   - `registry.load_champion_classifier() -> Pipeline`
   - `registry.register_prompts(prompts: dict[str,str]) -> dict[str,int]` — registra `v1`/`v2` no Prompt Registry com aliases `v1`/`v2`.
   - `registry.load_prompt(variant) -> str` — fallback para `rag.prompts.PROMPTS[variant]` se MLflow indisponível (log de aviso).
-  - `judge.judge_answer(question, context, answer, settings, *, client=None) -> JudgeScore(faithfulness: int, relevance: int)` (LLM devolve JSON; parse tolerante; valores clampados 1–5)
-  - `evaluate.EvalResult(variant, n, hit_at_k, faithfulness: float|None, relevance: float|None, judge_skipped: bool)`
-  - `evaluate.run_evaluation(variant, *, answer_fn, settings, golden_path, k=5, use_judge: bool|None=None) -> EvalResult` — `use_judge=None` → só usa judge se houver chave do provider; loga params (`variant`, `provider`, `model`, `prompt_sha`) e métricas num run MLflow `rag-eval`; escreve `reports/metrics_{variant}.json`.
+  - `judge.judge_answer(question, context, answer, settings, *, client=None) -> JudgeScore(faithfulness: int, relevance: int, refused: bool|None = None)` (LLM devolve JSON; parse tolerante; valores clampados 1–5; `refused` aceita bool, 0/1 ou "true"/"false" e fica `None` se ausente)
+  - `evaluate.EvalResult(variant, n, hit_at_k, faithfulness: float|None, relevance: float|None, judge_skipped: bool, refusal_accuracy: float|None = None)` — `hit_at_k`, `faithfulness` e `relevance` consideram só itens dentro do escopo; `refusal_accuracy` = fração dos itens `out_of_scope` cuja resposta é uma recusa ("não sei"/"I don't know" ou equivalente), decidida pelo `refused` do judge ou, sem judge (ou sem o campo), pela heurística de frases PT/EN `evaluate.is_refusal`; `None` se o golden set não tiver itens fora do escopo.
+  - `evaluate.run_evaluation(variant, *, answer_fn, settings, golden_path, k=5, use_judge: bool|None=None) -> EvalResult` — `use_judge=None` → só usa judge se houver chave do provider; loga params (`variant`, `provider`, `model`, `prompt_sha`) e métricas (`hit_at_k`, `n`, `refusal_accuracy`, `faithfulness`, `relevance`) num run MLflow `rag-eval`; escreve `reports/metrics_{variant}.json` (inclui `k` e `n_out_of_scope`).
 
 - [ ] **Step 1: Testes** (MLflow `file://{tmp_path}`)
 
@@ -292,6 +292,9 @@ def test_eval_without_key_skips_judge(fake_answer_fn, golden_small):
 
 def test_judge_parses_and_clamps(fake_client_returning('{"faithfulness": 9, "relevance": "4"}')):
     assert judge_answer("q","c","a", s, client=fc) == JudgeScore(5, 4)
+
+def test_hit_at_k_ignores_out_of_scope_items(answer_fn_with_oos, golden_with_oos): ...  # hit@k só nos itens no escopo; refusal_accuracy pela heurística
+def test_judge_parses_refused_flag(fake_client_returning): ...                         # true/"true"/1/yes → True; ausente → None
 ```
 
 - [ ] **Step 2–4:** FAIL → implementar → PASS

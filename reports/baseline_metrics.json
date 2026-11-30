@@ -1,22 +1,26 @@
 {
   "variant": "v1",
-  "n": 33,
+  "n": 48,
+  "n_out_of_scope": 5,
   "k": 5,
-  "hit_at_k": 1.0,
-  "faithfulness": 4.97,
+  "hit_at_k": 0.977,
+  "faithfulness": 4.95,
   "relevance": 5.0,
+  "refusal_accuracy": 0.0,
   "judge_skipped": false,
   "provider": "openai",
   "model": "gpt-4.1-mini",
   "variants": {
     "v2": {
-      "n": 33,
+      "n": 48,
+      "n_out_of_scope": 5,
       "k": 5,
-      "hit_at_k": 1.0,
-      "faithfulness": 5.0,
-      "relevance": 5.0,
+      "hit_at_k": 0.977,
+      "faithfulness": 4.98,
+      "relevance": 4.72,
+      "refusal_accuracy": 1.0,
       "judge_skipped": false
     }
   },
-  "note": "Gerado em 2026-11-30 com `python -m llmops_recap.evaluation.evaluate --variant v1|v2 --qdrant memory` (índice data/index/embeddings.parquet, BGE-M3 em CPU, sem classificador de tópico no Registry, rerank Feast ativo, prompts do fallback local rag.prompts). As métricas de topo são o baseline (v1); `variants.v2` fica para comparação. O CI compara as métricas de cada PR com este baseline."
+  "note": "Gerado em 2026-11-30 com `python -m llmops_recap.evaluation.evaluate --variant v1|v2 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db` (índice data/index/embeddings.parquet, BGE-M3 em CPU, classificador de tópico champion do Registry ativo — filtra a busca só quando proba >= 0.6, rerank Feast ativo, prompts do fallback local rag.prompts). Golden set com 48 itens: 33 diretos + 6 paráfrases + 4 que combinam duas docs + 5 fora do corpus (out_of_scope). hit@k, faithfulness e relevance usam só os 43 itens no escopo; refusal_accuracy é a fração dos 5 itens fora do corpus em que a resposta foi uma recusa (campo `refused` do judge). As métricas de topo são o baseline (v1); `variants.v2` fica para comparação. O CI compara as métricas de cada PR com este baseline."
 }
