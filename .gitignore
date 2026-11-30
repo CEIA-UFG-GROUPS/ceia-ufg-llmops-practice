@@ -22,6 +22,7 @@ mlruns/
 .claude/
 reports/metrics_*.json
 reports/shap_summary.png
+reports/drift.html
 
 # Feast runtime state (offline parquet, registry, SQLite online store)
 data/features/

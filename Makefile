@@ -1,4 +1,4 @@
-.PHONY: setup test lint etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-08
+.PHONY: setup test lint etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-08 etapa-09
 
 PREFECT_UI := http://localhost:4200
 MLFLOW_UI := http://localhost:5000
@@ -55,3 +55,8 @@ etapa-06:
 # Assume a stack no ar (`make up`): gateway em :8000 na frente de rag-v1 e rag-v2.
 etapa-08:
 	uv run python scripts/etapa_08.py
+
+# Etapa 09: tráfego sintético (referência x fora do corpus) e relatório de drift (Evidently).
+# Assume a stack no ar (`make up`): gateway em :8000 gravando o log em runtime/logs/.
+etapa-09:
+	uv run python scripts/etapa_09.py

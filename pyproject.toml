@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "dvc[s3]>=3.67.1",
+    "evidently>=0.7.23",
     "fastapi>=0.165.0",
     "feast>=0.68.0",
     "great-expectations>=1.25.0",

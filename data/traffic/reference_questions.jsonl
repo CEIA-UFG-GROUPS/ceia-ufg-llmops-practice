@@ -1,0 +1,40 @@
+{"question": "O que é o DVC e para que ele serve?"}
+{"question": "How do I track a data file with DVC?"}
+{"question": "Como configurar um remote no DVC para guardar os dados?"}
+{"question": "What does `dvc repro` do in a DVC pipeline?"}
+{"question": "Como definir estágios de um pipeline no dvc.yaml?"}
+{"question": "How do I log parameters and metrics with MLflow Tracking?"}
+{"question": "O que é o MLflow Model Registry?"}
+{"question": "How do model version aliases work in the MLflow Model Registry?"}
+{"question": "Como comparar runs de experimentos no MLflow?"}
+{"question": "What is the MLflow Prompt Registry used for?"}
+{"question": "O que é um flow no Prefect?"}
+{"question": "How do retries work for Prefect tasks?"}
+{"question": "Como agendar a execução de um flow do Prefect com um deployment?"}
+{"question": "What is an Expectation in Great Expectations?"}
+{"question": "Como validar um DataFrame com o Great Expectations?"}
+{"question": "What is a Checkpoint in Great Expectations?"}
+{"question": "O que é um Pod no Kubernetes?"}
+{"question": "How does a Kubernetes Deployment perform a rolling update?"}
+{"question": "Quais componentes fazem parte da camada de gerenciamento do Kubernetes?"}
+{"question": "How does Kubernetes provide service discovery and load balancing?"}
+{"question": "O que é o Model Context Protocol (MCP)?"}
+{"question": "Which transport mechanisms does MCP support?"}
+{"question": "Qual a diferença entre tools e resources no MCP?"}
+{"question": "How does an MCP client discover the tools a server exposes?"}
+{"question": "O que é uma estratégia de deploy canary no Argo Rollouts?"}
+{"question": "How does a blue-green deployment work in Argo Rollouts?"}
+{"question": "Como o Argo Rollouts usa análise de métricas para promover ou abortar um rollout?"}
+{"question": "What is CML (Continuous Machine Learning) used for?"}
+{"question": "Como publicar um relatório de métricas como comentário no PR com o CML?"}
+{"question": "How do I use CML with GitHub Actions?"}
+{"question": "O que o Evidently faz para monitorar modelos?"}
+{"question": "How does Evidently detect data drift?"}
+{"question": "Como gerar um relatório de data drift com o Evidently?"}
+{"question": "What is a Report in Evidently?"}
+{"question": "O que são valores SHAP?"}
+{"question": "How do I interpret a SHAP summary plot?"}
+{"question": "Como o SHAP explica a predição de um modelo de árvore?"}
+{"question": "What is the difference between global and local explanations in SHAP?"}
+{"question": "Como versionar um modelo treinado junto com os dados usando DVC?"}
+{"question": "How do I load a registered model from MLflow by alias?"}
