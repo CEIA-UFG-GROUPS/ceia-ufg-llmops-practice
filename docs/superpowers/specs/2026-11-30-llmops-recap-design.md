@@ -38,7 +38,7 @@ ferramentas MLOps, exposto por um servidor MCP e usado via Open WebUI.
 | Experiment tracking | **MLflow** (self-hosted) |
 | Model Registry | **MLflow Registry**: classificador com alias `champion` + prompts versionados no Prompt Registry |
 | Avaliação RAG | **Script próprio**: hit@k + LLM-as-judge (fidelidade e relevância, 1–5), golden set ~30 perguntas |
-| Explainability / Fairness | **SHAP** no classificador; fairness = gap de acurácia PT vs EN |
+| Explainability / Fairness | **SHAP** no classificador; fairness = gap de acurácia entre o melhor e o pior tema (dados de treino do classificador só em PT-BR, ~40 perguntas por tema geradas via LLM + revisão) |
 | Serving pesado | vLLM na 4090 (perfil GPU) |
 | Estratégias de deploy | **Gateway FastAPI próprio**: canary (% configurável), blue-green, shadow entre RAG v1 e v2 (diferem por prompt) |
 | Monitoramento / drift | **Gerador de tráfego** + **Evidently** sobre o log do gateway |
