@@ -1,0 +1,6 @@
+{
+  "hit_at_k": null,
+  "faithfulness": null,
+  "relevance": null,
+  "note": "Placeholder. Preenchido rodando a avaliação RAG (llmops_recap.evaluation.evaluate.run_evaluation) na branch main com o índice e o provider configurados; copie aqui hit_at_k, faithfulness e relevance de reports/metrics_<variante>.json. O CI compara as métricas de cada PR com este baseline."
+}

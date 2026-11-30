@@ -1,0 +1,164 @@
+"""RAG evaluation over the golden set: retrieval hit@k plus optional LLM-as-judge.
+
+`answer_fn(question)` returns the RAG answer as an object or dict with `answer`
+and `hits` (each hit has `source` and `text`), e.g. `RagPipeline.answer`.
+
+- hit@k: fraction of questions with at least one `expected_sources` entry among
+  the sources of the top-k hits.
+- judge: mean faithfulness and relevance (1-5). With `use_judge=None` the judge
+  runs only when the provider is usable without asking: openai/gemini need their
+  API key; vllm needs no key, so it always counts as "has a judge" (a vLLM that
+  is not running is reported and the judge skipped). Without a judge, as in CI
+  on forks without secrets, only hit@k is computed and `judge_skipped` is True.
+
+Results go to `reports/metrics_{variant}.json` and to a run in the MLflow
+experiment `rag-eval` (params `variant`, `provider`, `model`, `prompt_sha`).
+"""
+
+import hashlib
+import json
+import logging
+from collections.abc import Callable, Iterable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+import mlflow
+
+from llmops_recap.config import Settings
+from llmops_recap.evaluation.judge import judge_answer
+from llmops_recap.llm import LLMError
+from llmops_recap.tracking.registry import load_prompt
+
+logger = logging.getLogger(__name__)
+
+EVAL_EXPERIMENT = "rag-eval"
+DEFAULT_GOLDEN_PATH = Path("data/golden/golden_set.jsonl")
+DEFAULT_REPORTS_DIR = Path("reports")
+
+
+@dataclass(frozen=True)
+class EvalResult:
+    variant: str
+    n: int
+    hit_at_k: float
+    faithfulness: float | None
+    relevance: float | None
+    judge_skipped: bool
+
+
+def _get(obj: Any, key: str) -> Any:
+    """Field access for both dicts and objects (pydantic models, dataclasses)."""
+    return obj[key] if isinstance(obj, dict) else getattr(obj, key)
+
+
+def hit_at_k(hits: Iterable[Any], expected_sources: Iterable[str], k: int) -> bool:
+    """True if any of the first `k` hits comes from one of `expected_sources`."""
+    top = {_get(h, "source") for h in list(hits)[:k]}
+    return not top.isdisjoint(expected_sources)
+
+
+def has_judge(settings: Settings) -> bool:
+    """Whether the configured provider can run the judge (vllm needs no key)."""
+    provider = settings.llm_provider
+    if provider == "openai":
+        return bool(settings.openai_api_key)
+    if provider == "gemini":
+        return bool(settings.gemini_api_key)
+    return provider == "vllm"
+
+
+def load_golden(path: str | Path) -> list[dict]:
+    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    return [json.loads(line) for line in lines if line.strip()]
+
+
+def _mean(values: list[int]) -> float | None:
+    return sum(values) / len(values) if values else None
+
+
+def run_evaluation(
+    variant: str,
+    *,
+    answer_fn: Callable[[str], Any],
+    settings: Settings,
+    golden_path: str | Path = DEFAULT_GOLDEN_PATH,
+    k: int = 5,
+    use_judge: bool | None = None,
+    reports_dir: str | Path = DEFAULT_REPORTS_DIR,
+) -> EvalResult:
+    """Evaluate `answer_fn` on the golden set; log to MLflow and write the JSON report."""
+    golden = load_golden(golden_path)
+    judge_on = has_judge(settings) if use_judge is None else use_judge
+
+    hits_ok = 0
+    faith: list[int] = []
+    relev: list[int] = []
+    for item in golden:
+        result = answer_fn(item["question"])
+        hits = list(_get(result, "hits"))
+        hits_ok += hit_at_k(hits, item["expected_sources"], k)
+        if not judge_on:
+            continue
+        context = "\n\n".join(_get(h, "text") for h in hits[:k])
+        try:
+            score = judge_answer(item["question"], context, _get(result, "answer"), settings)
+        except LLMError as exc:
+            if use_judge:  # judge explicitly requested: surface the failure
+                raise
+            logger.warning("Judge unavailable (%s); evaluating retrieval only", exc)
+            judge_on = False
+            faith.clear()
+            relev.clear()
+            continue
+        except ValueError as exc:
+            logger.warning("Ignoring unparseable judge reply: %s", exc)
+            continue
+        faith.append(score.faithfulness)
+        relev.append(score.relevance)
+
+    n = len(golden)
+    eval_result = EvalResult(
+        variant=variant,
+        n=n,
+        hit_at_k=hits_ok / n if n else 0.0,
+        faithfulness=_mean(faith) if judge_on else None,
+        relevance=_mean(relev) if judge_on else None,
+        judge_skipped=not judge_on,
+    )
+    if eval_result.judge_skipped:
+        logger.info("judge skipped: no credentials for provider '%s'", settings.llm_provider)
+
+    report = {**asdict(eval_result), "k": k}
+    reports_dir = Path(reports_dir)
+    reports_dir.mkdir(parents=True, exist_ok=True)
+    report_path = reports_dir / f"metrics_{variant}.json"
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+
+    prompt = load_prompt(variant, settings=settings)
+    mlflow.set_tracking_uri(settings.mlflow_tracking_uri)
+    mlflow.set_experiment(EVAL_EXPERIMENT)
+    with mlflow.start_run(run_name=f"eval-{variant}"):
+        mlflow.log_params(
+            {
+                "variant": variant,
+                "provider": settings.llm_provider,
+                "model": settings.resolved_model,
+                "prompt_sha": hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:12],
+                "k": k,
+                "judge_skipped": eval_result.judge_skipped,
+            }
+        )
+        metrics = {"hit_at_k": eval_result.hit_at_k, "n": n}
+        if not eval_result.judge_skipped:
+            metrics |= {
+                m: v
+                for m, v in (
+                    ("faithfulness", eval_result.faithfulness),
+                    ("relevance", eval_result.relevance),
+                )
+                if v is not None
+            }
+        mlflow.log_metrics(metrics)
+        mlflow.log_artifact(str(report_path))
+    return eval_result
