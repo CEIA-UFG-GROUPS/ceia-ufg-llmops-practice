@@ -108,7 +108,7 @@ def test_factory_down_mlflow_server_fails_fast(index_with_10_chunks, offline_reg
     def down(uri, timeout=2.0):
         raise ConnectionRefusedError("connection refused")
 
-    monkeypatch.setattr(service, "_check_server", down)
+    monkeypatch.setattr(service, "check_server", down)
     pipeline = build_pipeline_from_settings(
         Settings(qdrant_collection=index_with_10_chunks.collection),
         embedder=index_with_10_chunks.embedder,

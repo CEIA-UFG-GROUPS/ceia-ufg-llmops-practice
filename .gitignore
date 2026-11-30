@@ -21,6 +21,7 @@ mlruns/
 # Claude Code local state / agent worktrees
 .claude/
 reports/metrics_*.json
+reports/shap_summary.png
 
 # Feast runtime state (offline parquet, registry, SQLite online store)
 data/features/

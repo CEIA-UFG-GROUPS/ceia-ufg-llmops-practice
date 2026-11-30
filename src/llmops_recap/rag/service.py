@@ -23,7 +23,7 @@ from llmops_recap.config import Settings
 from llmops_recap.index.embeddings import BgeM3Embedder, Embedder
 from llmops_recap.llm import LLMError
 from llmops_recap.rag.pipeline import RagAnswer, RagPipeline
-from llmops_recap.tracking.registry import _check_server, load_champion_classifier
+from llmops_recap.tracking.registry import check_server, load_champion_classifier
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +63,7 @@ def _load_classifier(settings: Settings):
     """Champion topic classifier, or None (no topic filter) if the Registry can't serve it."""
     try:
         # Fail fast on a down HTTP server instead of MLflow's minutes of retries.
-        _check_server(settings.mlflow_tracking_uri)
+        check_server(settings.mlflow_tracking_uri)
         return load_champion_classifier(settings=settings)
     except Exception as exc:  # noqa: BLE001 - any Registry failure -> run without filter
         logger.warning(

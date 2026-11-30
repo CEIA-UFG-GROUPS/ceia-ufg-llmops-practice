@@ -160,7 +160,7 @@ def load_champion_classifier(*, settings: Settings | None = None) -> Pipeline:
     return mlflow.sklearn.load_model(f"models:/{CLASSIFIER_NAME}@{CHAMPION_ALIAS}")
 
 
-def _check_server(uri: str, timeout: float = 2.0) -> None:
+def check_server(uri: str, timeout: float = 2.0) -> None:
     """Raise if an HTTP tracking server does not answer `/health` (no-op for local stores)."""
     if urllib.parse.urlparse(uri).scheme not in {"http", "https"}:
         return
@@ -217,7 +217,7 @@ def load_prompt(variant: str, *, settings: Settings | None = None) -> str:
     uri = (settings or Settings()).mlflow_tracking_uri
     try:
         # Fail fast: the MLflow HTTP client retries with backoff for minutes.
-        _check_server(uri)
+        check_server(uri)
         _configure(settings)
         return _load_prompt_version(variant).template
     except Exception as exc:  # noqa: BLE001 - any MLflow failure means "use the fallback"

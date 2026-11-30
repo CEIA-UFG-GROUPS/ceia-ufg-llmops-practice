@@ -13,6 +13,7 @@ dependencies = [
     "mlflow>=3.18.0",
     "openai>=1.0",
     "pandas>=3.1.2",
+    "prefect>=3.9.6",
     "pyarrow>=26.0.1",
     "pydantic-settings>=2.0",
     # Feast's file offline store imports pytz, which pandas 3 no longer pulls in.
