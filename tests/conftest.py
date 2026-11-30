@@ -1,6 +1,13 @@
+import hashlib
+from datetime import date
+from types import SimpleNamespace
+
 import httpx2
+import numpy as np
 import openai
+import pandas as pd
 import pytest
+from qdrant_client import QdrantClient
 
 from llmops_recap.config import Settings
 
@@ -66,3 +73,49 @@ def fake_client_returning():
         return _fake_client(handler)
 
     return make
+
+
+class FakeEmbedder:
+    """Deterministic embedder for tests: each text is hashed into a seed for a random
+    unit vector. Identical texts map to identical vectors; no model download."""
+
+    dim = 16
+
+    def encode(self, texts: list[str]) -> np.ndarray:
+        vectors = np.empty((len(texts), self.dim), dtype=np.float32)
+        for i, text in enumerate(texts):
+            seed = int.from_bytes(hashlib.sha256(text.encode("utf-8")).digest()[:8], "little")
+            v = np.random.default_rng(seed).standard_normal(self.dim)
+            vectors[i] = v / np.linalg.norm(v)
+        return vectors
+
+
+@pytest.fixture
+def fake_embedder() -> FakeEmbedder:
+    return FakeEmbedder()
+
+
+@pytest.fixture
+def chunks_df() -> pd.DataFrame:
+    """10 chunks with the column layout produced by `ingest.corpus.load_corpus`."""
+    topics = ["dvc"] * 4 + ["experiment-tracking"] * 3 + ["kubernetes"] * 3
+    return pd.DataFrame(
+        {
+            "chunk_id": [f"chunk-{i:02d}" for i in range(10)],
+            "text": [f"Document {i} about {t}." for i, t in enumerate(topics)],
+            "source": [f"{t}/doc{i}.md" for i, t in enumerate(topics)],
+            "topic": topics,
+            "lang": ["en"] * 10,
+            "updated_at": [date(2026, 1, 1 + i) for i in range(10)],
+        }
+    )
+
+
+@pytest.fixture
+def index_with_10_chunks(chunks_df, fake_embedder):
+    """In-memory Qdrant collection `t` holding the 10 chunks of `chunks_df`."""
+    from llmops_recap.index.store import build_index
+
+    client = QdrantClient(":memory:")
+    build_index(chunks_df, fake_embedder.encode(chunks_df["text"].tolist()), client, "t")
+    return SimpleNamespace(client=client, collection="t", embedder=fake_embedder, df=chunks_df)

@@ -1,0 +1,5 @@
+outs:
+- md5: f1876d8a3f085cfbd26e4f93fe1d743d
+  size: 1744697
+  hash: md5
+  path: embeddings.parquet

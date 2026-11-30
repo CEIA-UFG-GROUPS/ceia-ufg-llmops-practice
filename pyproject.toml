@@ -12,7 +12,12 @@ dependencies = [
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
     "pydantic-settings>=2.0",
+    "qdrant-client>=1.20.0",
     "scikit-learn>=1.9.1",
+    # Pulls torch from PyPI on purpose (no extra PyTorch index): on Windows/macOS that is
+    # the CPU build, on Linux x86_64 it is the CUDA build, which also runs on CPU-only
+    # hosts. BgeM3Embedder picks the device at runtime (EMBEDDING_DEVICE=auto).
+    "sentence-transformers>=6.3.0",
     "shap>=0.51.0",
 ]
 
