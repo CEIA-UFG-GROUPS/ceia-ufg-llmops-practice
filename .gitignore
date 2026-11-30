@@ -17,3 +17,6 @@ dist/
 # Runtime artifacts
 runtime/
 mlruns/
+
+# Claude Code local state / agent worktrees
+.claude/

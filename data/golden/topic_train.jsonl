@@ -1,0 +1,260 @@
+{"question": "Como faço para escalar automaticamente os pods quando o uso de CPU passa de 70%?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Qual a diferença entre um Deployment e um StatefulSet?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Meu pod fica em CrashLoopBackOff, por onde começo a investigar?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Como expor um serviço interno do cluster para fora usando Ingress?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Vale a pena usar o kind para testar manifests localmente antes de ir para produção?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Como passo segredos para o contêiner sem deixar a chave no YAML?", "topic": "kubernetes", "lang": "pt"}
+{"question": "O que acontece com os pods de um nó quando ele é drenado?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Como reservar uma GPU para um pod específico no cluster?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Para que servem os namespaces e quando devo criar um novo?", "topic": "kubernetes", "lang": "pt"}
+{"question": "Como defino limites de memória para evitar que o contêiner seja morto por OOM?", "topic": "kubernetes", "lang": "pt"}
+{"question": "How do I configure a liveness probe so a stuck container gets restarted?", "topic": "kubernetes", "lang": "en"}
+{"question": "What is the difference between a ClusterIP and a NodePort service?", "topic": "kubernetes", "lang": "en"}
+{"question": "Why is my pod stuck in Pending even though the nodes look healthy?", "topic": "kubernetes", "lang": "en"}
+{"question": "How can I mount a ConfigMap as a file inside the container?", "topic": "kubernetes", "lang": "en"}
+{"question": "Should I use Helm charts or plain manifests for a small ML service?", "topic": "kubernetes", "lang": "en"}
+{"question": "How do I run a one-off batch job on the cluster and clean it up afterwards?", "topic": "kubernetes", "lang": "en"}
+{"question": "What does kubectl rollout status actually wait for?", "topic": "kubernetes", "lang": "en"}
+{"question": "How do node selectors and taints keep GPU workloads on GPU nodes?", "topic": "kubernetes", "lang": "en"}
+{"question": "How many replicas should a stateless inference API have for high availability?", "topic": "kubernetes", "lang": "en"}
+{"question": "How do I read the logs of a container that already restarted?", "topic": "kubernetes", "lang": "en"}
+{"question": "O que é o Model Context Protocol e que problema ele resolve?", "topic": "mcp", "lang": "pt"}
+{"question": "Como exponho uma função Python como ferramenta para um assistente de IA?", "topic": "mcp", "lang": "pt"}
+{"question": "Qual a diferença entre tools, resources e prompts num servidor MCP?", "topic": "mcp", "lang": "pt"}
+{"question": "Como conecto o Open WebUI a um servidor de ferramentas externo?", "topic": "mcp", "lang": "pt"}
+{"question": "É melhor usar transporte stdio ou HTTP streamable para o servidor?", "topic": "mcp", "lang": "pt"}
+{"question": "Como o modelo decide qual ferramenta chamar e com quais argumentos?", "topic": "mcp", "lang": "pt"}
+{"question": "Como limitar o que um agente pode fazer quando ele tem acesso a ferramentas de administração?", "topic": "mcp", "lang": "pt"}
+{"question": "Dá para testar as ferramentas do servidor sem um cliente de chat?", "topic": "mcp", "lang": "pt"}
+{"question": "Como descrevo os parâmetros de uma ferramenta para o LLM entender o schema?", "topic": "mcp", "lang": "pt"}
+{"question": "O fastmcp gera o schema das ferramentas a partir das type hints?", "topic": "mcp", "lang": "pt"}
+{"question": "How do I let a chat assistant call my internal API through a protocol server?", "topic": "mcp", "lang": "en"}
+{"question": "What is the difference between an MCP client and an MCP server?", "topic": "mcp", "lang": "en"}
+{"question": "Can one assistant connect to several tool servers at the same time?", "topic": "mcp", "lang": "en"}
+{"question": "How should tool errors be returned so the model can recover?", "topic": "mcp", "lang": "en"}
+{"question": "How do I expose a read-only resource, like a config file, to the agent?", "topic": "mcp", "lang": "en"}
+{"question": "Is it safe to give the model a tool that changes production settings?", "topic": "mcp", "lang": "en"}
+{"question": "How do I debug the JSON-RPC messages exchanged with the tool server?", "topic": "mcp", "lang": "en"}
+{"question": "What does tool discovery look like when the client first connects?", "topic": "mcp", "lang": "en"}
+{"question": "How do I add authentication to a remote tool server?", "topic": "mcp", "lang": "en"}
+{"question": "Why does the assistant ignore my tool even though it is registered?", "topic": "mcp", "lang": "en"}
+{"question": "Como garantir que nenhuma coluna obrigatória venha nula no dataset?", "topic": "data-validation", "lang": "pt"}
+{"question": "O que é uma expectation e como ela vira um teste automatizado?", "topic": "data-validation", "lang": "pt"}
+{"question": "Como validar que o texto dos documentos não está vazio antes de indexar?", "topic": "data-validation", "lang": "pt"}
+{"question": "Devo barrar o pipeline quando os dados de entrada violam o schema?", "topic": "data-validation", "lang": "pt"}
+{"question": "Como checar que os rótulos estão dentro de um conjunto permitido de valores?", "topic": "data-validation", "lang": "pt"}
+{"question": "Qual a diferença entre validar dados com pytest e com Great Expectations?", "topic": "data-validation", "lang": "pt"}
+{"question": "Como detectar registros duplicados antes de treinar o modelo?", "topic": "data-validation", "lang": "pt"}
+{"question": "Que regras de qualidade faz sentido aplicar em chunks de texto?", "topic": "data-validation", "lang": "pt"}
+{"question": "Como gerar um relatório legível dos testes de qualidade de dados?", "topic": "data-validation", "lang": "pt"}
+{"question": "Onde entra a checagem de qualidade dos dados no fluxo de ingestão?", "topic": "data-validation", "lang": "pt"}
+{"question": "How do I assert that a column's values fall within an expected range?", "topic": "data-validation", "lang": "en"}
+{"question": "What is a checkpoint in Great Expectations and when does it run?", "topic": "data-validation", "lang": "en"}
+{"question": "How do I fail the build when the input file has missing fields?", "topic": "data-validation", "lang": "en"}
+{"question": "Which data quality checks are worth running on a text corpus?", "topic": "data-validation", "lang": "en"}
+{"question": "How can I check that chunk lengths stay under the embedding model limit?", "topic": "data-validation", "lang": "en"}
+{"question": "Should schema checks live in unit tests or in a separate validation step?", "topic": "data-validation", "lang": "en"}
+{"question": "How do I verify that every row has a unique identifier?", "topic": "data-validation", "lang": "en"}
+{"question": "How do I validate a parquet file against an expected set of columns?", "topic": "data-validation", "lang": "en"}
+{"question": "What happens downstream if bad records slip past validation?", "topic": "data-validation", "lang": "en"}
+{"question": "How do I write an expectation suite for a pandas DataFrame?", "topic": "data-validation", "lang": "en"}
+{"question": "Como registro os hiperparâmetros e as métricas de cada execução de treino?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Como comparar duas execuções lado a lado para ver qual foi melhor?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Onde ficam salvos os artefatos de uma execução no MLflow?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Vale a pena usar autolog ou é melhor registrar tudo manualmente?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Como organizar os experimentos quando o time inteiro usa o mesmo servidor?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Como guardar o prompt usado em cada rodada de avaliação do RAG?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Como reproduzir exatamente um resultado de três semanas atrás?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Dá para registrar um gráfico como artefato junto com as métricas?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Como marcar uma execução com tags para facilitar a busca depois?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Como acompanhar a curva de loss ao longo das épocas na interface web?", "topic": "experiment-tracking", "lang": "pt"}
+{"question": "How do I log parameters and metrics for every training run?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "What is the difference between an experiment and a run in MLflow?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "How can I search past runs for the one with the highest F1 score?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "How do I point my script at a remote tracking server?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "Should I log the evaluation dataset as an artifact of the run?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "How do I record the git commit that produced a given result?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "Can I log nested runs for a hyperparameter sweep?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "Where can I see the trace of each LLM call during an evaluation?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "How do I plot a metric over steps in the tracking UI?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "Why are my runs showing up under the Default experiment?", "topic": "experiment-tracking", "lang": "en"}
+{"question": "Como versiono um dataset grande sem colocar o arquivo dentro do git?", "topic": "dvc", "lang": "pt"}
+{"question": "O que fica no arquivo .dvc e o que vai para o armazenamento remoto?", "topic": "dvc", "lang": "pt"}
+{"question": "Como volto para a versão dos dados usada no commit da semana passada?", "topic": "dvc", "lang": "pt"}
+{"question": "Como configuro um bucket S3 compatível como remote de dados?", "topic": "dvc", "lang": "pt"}
+{"question": "Um colega clonou o repositório, como ele baixa os dados versionados?", "topic": "dvc", "lang": "pt"}
+{"question": "Para que serve o dvc.lock e por que ele deve ser commitado?", "topic": "dvc", "lang": "pt"}
+{"question": "Como definir estágios reprodutíveis com dependências e saídas?", "topic": "dvc", "lang": "pt"}
+{"question": "O dvc repro reexecuta tudo ou só o que mudou?", "topic": "dvc", "lang": "pt"}
+{"question": "Como comparar métricas entre duas versões dos dados?", "topic": "dvc", "lang": "pt"}
+{"question": "Como deixo os dados disponíveis por HTTP público só para leitura?", "topic": "dvc", "lang": "pt"}
+{"question": "How do I track a large parquet file without committing it to git?", "topic": "dvc", "lang": "en"}
+{"question": "What is the difference between dvc push and git push?", "topic": "dvc", "lang": "en"}
+{"question": "How do I check out the data that matches an older commit?", "topic": "dvc", "lang": "en"}
+{"question": "How do I configure MinIO as the default storage for versioned data?", "topic": "dvc", "lang": "en"}
+{"question": "Why does pulling the dataset fail with a missing cache error?", "topic": "dvc", "lang": "en"}
+{"question": "How does content hashing avoid storing the same file twice?", "topic": "dvc", "lang": "en"}
+{"question": "Can I see which data version produced a specific model?", "topic": "dvc", "lang": "en"}
+{"question": "How do I declare a stage whose output is the chunked corpus?", "topic": "dvc", "lang": "en"}
+{"question": "Should the raw corpus and the processed chunks be tracked separately?", "topic": "dvc", "lang": "en"}
+{"question": "How do I list the remotes configured for this repository's data?", "topic": "dvc", "lang": "en"}
+{"question": "Como encadear ingestão, indexação e avaliação em um único fluxo agendado?", "topic": "pipelines", "lang": "pt"}
+{"question": "Como faço uma tarefa ser repetida automaticamente se falhar por timeout?", "topic": "pipelines", "lang": "pt"}
+{"question": "Qual a diferença entre flow e task no Prefect?", "topic": "pipelines", "lang": "pt"}
+{"question": "Como agendar a reindexação dos documentos toda madrugada?", "topic": "pipelines", "lang": "pt"}
+{"question": "Como passar parâmetros para um fluxo ao disparar uma execução?", "topic": "pipelines", "lang": "pt"}
+{"question": "Dá para rodar tarefas independentes em paralelo dentro da orquestração?", "topic": "pipelines", "lang": "pt"}
+{"question": "Como acompanho o estado de cada etapa na interface do orquestrador?", "topic": "pipelines", "lang": "pt"}
+{"question": "Como evitar reprocessar uma etapa cujo resultado já está em cache?", "topic": "pipelines", "lang": "pt"}
+{"question": "Como disparar o retreino automaticamente quando chegam dados novos?", "topic": "pipelines", "lang": "pt"}
+{"question": "Por que usar um orquestrador em vez de um script bash com cron?", "topic": "pipelines", "lang": "pt"}
+{"question": "How do I chain ingestion, indexing and evaluation into one scheduled workflow?", "topic": "pipelines", "lang": "en"}
+{"question": "How do I add retries with a delay to a flaky step?", "topic": "pipelines", "lang": "en"}
+{"question": "What is a deployment in Prefect and how is it different from a flow?", "topic": "pipelines", "lang": "en"}
+{"question": "How can I run the same workflow locally and on a worker?", "topic": "pipelines", "lang": "en"}
+{"question": "How do I pass the output of one task as input to the next?", "topic": "pipelines", "lang": "en"}
+{"question": "How do I trigger a workflow run from the command line with parameters?", "topic": "pipelines", "lang": "en"}
+{"question": "Can the orchestrator notify me when a nightly run fails?", "topic": "pipelines", "lang": "en"}
+{"question": "How do I unit test a flow without starting the orchestration server?", "topic": "pipelines", "lang": "en"}
+{"question": "How do I cache a task result keyed by its inputs?", "topic": "pipelines", "lang": "en"}
+{"question": "Why does my DAG step run twice after a restart?", "topic": "pipelines", "lang": "en"}
+{"question": "Como servir as mesmas features no treino e na inferência sem divergência?", "topic": "feature-store", "lang": "pt"}
+{"question": "O que é uma entidade e uma feature view no Feast?", "topic": "feature-store", "lang": "pt"}
+{"question": "Como materializar features do armazenamento offline para o online?", "topic": "feature-store", "lang": "pt"}
+{"question": "Como buscar as features de um documento com baixa latência na hora da consulta?", "topic": "feature-store", "lang": "pt"}
+{"question": "O que é point-in-time correctness e por que evita vazamento de dados?", "topic": "feature-store", "lang": "pt"}
+{"question": "Como uso a popularidade e a data de atualização dos documentos para reordenar resultados?", "topic": "feature-store", "lang": "pt"}
+{"question": "Onde fica definido o repositório de features e como aplico mudanças?", "topic": "feature-store", "lang": "pt"}
+{"question": "Faz sentido um repositório central de features para um projeto pequeno?", "topic": "feature-store", "lang": "pt"}
+{"question": "Como montar um dataset histórico de treino a partir das features registradas?", "topic": "feature-store", "lang": "pt"}
+{"question": "Qual armazenamento online usar localmente para testes?", "topic": "feature-store", "lang": "pt"}
+{"question": "How do I avoid training-serving skew for the features my model uses?", "topic": "feature-store", "lang": "en"}
+{"question": "What does feast apply do with my feature definitions?", "topic": "feature-store", "lang": "en"}
+{"question": "How do I fetch online features for a document id at request time?", "topic": "feature-store", "lang": "en"}
+{"question": "How does materialization move data from the offline store to the online store?", "topic": "feature-store", "lang": "en"}
+{"question": "What is an entity and why does every feature view need one?", "topic": "feature-store", "lang": "en"}
+{"question": "How do I build a point-in-time correct training set from historical features?", "topic": "feature-store", "lang": "en"}
+{"question": "Can I use document freshness as a signal when reranking search results?", "topic": "feature-store", "lang": "en"}
+{"question": "Which online store backend is good enough for local development?", "topic": "feature-store", "lang": "en"}
+{"question": "How do I define a time-to-live for features that go stale?", "topic": "feature-store", "lang": "en"}
+{"question": "Is a centralized feature repository worth it for a small team?", "topic": "feature-store", "lang": "en"}
+{"question": "Como promover a versão nova do modelo para produção sem trocar código?", "topic": "model-registry", "lang": "pt"}
+{"question": "O que é o alias champion e como a aplicação carrega o modelo por ele?", "topic": "model-registry", "lang": "pt"}
+{"question": "Como registrar um modelo treinado com uma nova versão no registry?", "topic": "model-registry", "lang": "pt"}
+{"question": "Como saber qual versão do modelo está ativa agora?", "topic": "model-registry", "lang": "pt"}
+{"question": "Como volto o alias para a versão anterior se o novo modelo piorar?", "topic": "model-registry", "lang": "pt"}
+{"question": "Faz sentido versionar prompts no mesmo lugar onde versiono modelos?", "topic": "model-registry", "lang": "pt"}
+{"question": "Que metadados devo anexar a cada versão registrada do modelo?", "topic": "model-registry", "lang": "pt"}
+{"question": "Qual a diferença entre stages antigos e aliases no registro de modelos?", "topic": "model-registry", "lang": "pt"}
+{"question": "Como exigir aprovação antes de uma versão virar a oficial?", "topic": "model-registry", "lang": "pt"}
+{"question": "Como carrego um modelo pelo nome e alias em vez do caminho do artefato?", "topic": "model-registry", "lang": "pt"}
+{"question": "How do I register a trained classifier as a new model version?", "topic": "model-registry", "lang": "en"}
+{"question": "What is the champion alias and how does the service resolve it?", "topic": "model-registry", "lang": "en"}
+{"question": "How do I load a model by name and alias instead of a run path?", "topic": "model-registry", "lang": "en"}
+{"question": "How do I move the alias back to the previous version after a bad release?", "topic": "model-registry", "lang": "en"}
+{"question": "Why were model stages deprecated in favor of aliases?", "topic": "model-registry", "lang": "en"}
+{"question": "Can I version prompt templates the same way I version models?", "topic": "model-registry", "lang": "en"}
+{"question": "Which version of the model is currently serving traffic?", "topic": "model-registry", "lang": "en"}
+{"question": "How do I attach evaluation results and tags to a registered version?", "topic": "model-registry", "lang": "en"}
+{"question": "Who should be allowed to promote a challenger to champion?", "topic": "model-registry", "lang": "en"}
+{"question": "How do I list every version of a registered model with its aliases?", "topic": "model-registry", "lang": "en"}
+{"question": "Como rodar os testes automaticamente a cada pull request?", "topic": "cicd", "lang": "pt"}
+{"question": "Como publicar um comentário com as métricas do modelo no PR?", "topic": "cicd", "lang": "pt"}
+{"question": "Como guardar a chave da API como secret no GitHub Actions?", "topic": "cicd", "lang": "pt"}
+{"question": "O que fazer quando o workflow roda num fork que não tem acesso aos secrets?", "topic": "cicd", "lang": "pt"}
+{"question": "Como fazer o build da imagem Docker só quando o código muda?", "topic": "cicd", "lang": "pt"}
+{"question": "Como cachear as dependências do uv para o job ficar mais rápido?", "topic": "cicd", "lang": "pt"}
+{"question": "Devo bloquear o merge se a avaliação do RAG piorar?", "topic": "cicd", "lang": "pt"}
+{"question": "Como separar jobs de lint, testes e avaliação no mesmo workflow?", "topic": "cicd", "lang": "pt"}
+{"question": "Para que serve o CML e como ele gera relatórios em markdown?", "topic": "cicd", "lang": "pt"}
+{"question": "Como rodar a integração contínua localmente antes de subir o commit?", "topic": "cicd", "lang": "pt"}
+{"question": "How do I run the test suite on every push and pull request?", "topic": "cicd", "lang": "en"}
+{"question": "How can CML post a report with plots as a pull request comment?", "topic": "cicd", "lang": "en"}
+{"question": "How do I keep the API key secret in the workflow logs?", "topic": "cicd", "lang": "en"}
+{"question": "What should the evaluation job do on forks without secrets?", "topic": "cicd", "lang": "en"}
+{"question": "How do I cache Python dependencies between workflow runs?", "topic": "cicd", "lang": "en"}
+{"question": "Should a drop in retrieval quality fail the build?", "topic": "cicd", "lang": "en"}
+{"question": "How do I build and tag a container image in the pipeline?", "topic": "cicd", "lang": "en"}
+{"question": "How do I make one job depend on another finishing first?", "topic": "cicd", "lang": "en"}
+{"question": "Why does my workflow pass locally but fail on the runner?", "topic": "cicd", "lang": "en"}
+{"question": "How do I trigger a workflow manually with inputs?", "topic": "cicd", "lang": "en"}
+{"question": "Como servir um LLM open source com uma API compatível com a da OpenAI?", "topic": "serving", "lang": "pt"}
+{"question": "Quanta memória de GPU preciso para rodar um modelo de 7B quantizado?", "topic": "serving", "lang": "pt"}
+{"question": "Como o batching contínuo do vLLM aumenta o throughput?", "topic": "serving", "lang": "pt"}
+{"question": "Como reduzir a latência do primeiro token nas respostas?", "topic": "serving", "lang": "pt"}
+{"question": "Como devolver a resposta em streaming para o cliente?", "topic": "serving", "lang": "pt"}
+{"question": "Vale mais a pena usar AWQ ou GPTQ para quantizar o modelo?", "topic": "serving", "lang": "pt"}
+{"question": "Como empacotar o serviço de inferência em uma imagem Docker?", "topic": "serving", "lang": "pt"}
+{"question": "O que fazer quando a API do modelo responde 503 por falta de cota?", "topic": "serving", "lang": "pt"}
+{"question": "Como limitar o tamanho máximo do contexto para caber na GPU?", "topic": "serving", "lang": "pt"}
+{"question": "Como expor um endpoint de health check para o serviço de inferência?", "topic": "serving", "lang": "pt"}
+{"question": "How do I serve an open-weights model behind an OpenAI-compatible endpoint?", "topic": "serving", "lang": "en"}
+{"question": "What does PagedAttention do for memory usage during inference?", "topic": "serving", "lang": "en"}
+{"question": "How much GPU memory does a 7B AWQ model need with an 8k context?", "topic": "serving", "lang": "en"}
+{"question": "How do I return server-sent events so the client sees tokens as they arrive?", "topic": "serving", "lang": "en"}
+{"question": "How do I fall back to CPU when no GPU is available?", "topic": "serving", "lang": "en"}
+{"question": "Why is time to first token so high under concurrent load?", "topic": "serving", "lang": "en"}
+{"question": "How do I set max tokens and temperature defaults on the inference server?", "topic": "serving", "lang": "en"}
+{"question": "Should the RAG API and the model server run in the same container?", "topic": "serving", "lang": "en"}
+{"question": "How do I benchmark requests per second for the model endpoint?", "topic": "serving", "lang": "en"}
+{"question": "What should the API return when the upstream model is unavailable?", "topic": "serving", "lang": "en"}
+{"question": "Como mandar só 10% do tráfego para a versão nova antes de liberar para todos?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Qual a diferença entre canary e blue-green?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Como funciona o modo shadow e por que ele não afeta o usuário?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Como faço rollback rápido se a versão nova aumentar a taxa de erro?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Como trocar todo o tráfego de uma versão para outra de uma vez?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Que métricas devo observar antes de aumentar o percentual do canary?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Como manter o mesmo usuário sempre na mesma versão durante o teste?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Como comparar as respostas da v1 e da v2 com tráfego real sem expor a v2?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Qual o risco de liberar um modelo novo para 100% de uma vez?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "Como configurar o peso de cada versão no gateway?", "topic": "deploy-strategies", "lang": "pt"}
+{"question": "How do I route 5% of requests to the new version and ramp it up gradually?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "When is blue-green safer than a canary release?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "How does shadow traffic let me test v2 without users seeing its answers?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "What should trigger an automatic rollback during a rollout?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "How do I switch all traffic back to the old version in one step?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "Should the canary split be sticky per user or random per request?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "Why must a slow mirrored request never delay the primary response?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "How do I compare error rates between the stable and the candidate release?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "Can I do a canary with an nginx ingress annotation on the cluster?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "What percentage should the first stage of a progressive delivery use?", "topic": "deploy-strategies", "lang": "en"}
+{"question": "Como detectar que as perguntas dos usuários mudaram em relação às de referência?", "topic": "monitoring", "lang": "pt"}
+{"question": "Como gerar um relatório de data drift com o Evidently?", "topic": "monitoring", "lang": "pt"}
+{"question": "Que métricas de produção devo acompanhar num assistente RAG?", "topic": "monitoring", "lang": "pt"}
+{"question": "Como saber se a qualidade das respostas está caindo ao longo do tempo?", "topic": "monitoring", "lang": "pt"}
+{"question": "Qual janela de referência usar para comparar a distribuição atual?", "topic": "monitoring", "lang": "pt"}
+{"question": "Como registrar cada requisição com latência e versão para análise posterior?", "topic": "monitoring", "lang": "pt"}
+{"question": "Quando um alerta de drift deveria disparar um retreino?", "topic": "monitoring", "lang": "pt"}
+{"question": "Como medir a mudança na distribuição dos tópicos perguntados?", "topic": "monitoring", "lang": "pt"}
+{"question": "Como acompanhar a latência p95 do serviço por versão?", "topic": "monitoring", "lang": "pt"}
+{"question": "O que é concept drift e como ele difere de data drift?", "topic": "monitoring", "lang": "pt"}
+{"question": "How do I detect that incoming questions no longer look like the reference set?", "topic": "monitoring", "lang": "en"}
+{"question": "Which statistical test does Evidently use for categorical drift?", "topic": "monitoring", "lang": "en"}
+{"question": "What should I log per request to debug quality problems later?", "topic": "monitoring", "lang": "en"}
+{"question": "How do I alert when p95 latency goes above two seconds?", "topic": "monitoring", "lang": "en"}
+{"question": "How can I track answer quality in production without labels?", "topic": "monitoring", "lang": "en"}
+{"question": "How large should the reference window be for drift detection?", "topic": "monitoring", "lang": "en"}
+{"question": "What is the difference between data drift and concept drift?", "topic": "monitoring", "lang": "en"}
+{"question": "How do I build a dashboard with error rate per model version?", "topic": "monitoring", "lang": "en"}
+{"question": "Should a drift alert automatically retrain the model?", "topic": "monitoring", "lang": "en"}
+{"question": "How do I compare the topic distribution of this week with last month?", "topic": "monitoring", "lang": "en"}
+{"question": "Como explicar por que o classificador escolheu um tópico para uma pergunta?", "topic": "explainability", "lang": "pt"}
+{"question": "O que são valores SHAP e como interpretar o sinal de cada um?", "topic": "explainability", "lang": "pt"}
+{"question": "Quais palavras mais pesam na decisão do modelo para cada classe?", "topic": "explainability", "lang": "pt"}
+{"question": "Como medir se o modelo acerta menos em português do que em inglês?", "topic": "explainability", "lang": "pt"}
+{"question": "Que gráfico usar para mostrar a importância global das features?", "topic": "explainability", "lang": "pt"}
+{"question": "Qual a diferença entre explicação local e explicação global?", "topic": "explainability", "lang": "pt"}
+{"question": "Por que usar o LinearExplainer em vez do KernelExplainer num modelo linear?", "topic": "explainability", "lang": "pt"}
+{"question": "Como mostrar para um usuário leigo o motivo de uma previsão?", "topic": "explainability", "lang": "pt"}
+{"question": "Como saber se o modelo está usando um atalho espúrio nos dados?", "topic": "explainability", "lang": "pt"}
+{"question": "Como reportar um gap de fairness entre grupos de usuários?", "topic": "explainability", "lang": "pt"}
+{"question": "How do I explain why the classifier picked a given label for one input?", "topic": "explainability", "lang": "en"}
+{"question": "What does a positive SHAP value mean for the predicted class?", "topic": "explainability", "lang": "en"}
+{"question": "Which tokens have the largest influence on the model's decisions overall?", "topic": "explainability", "lang": "en"}
+{"question": "How do I measure the accuracy gap between Portuguese and English questions?", "topic": "explainability", "lang": "en"}
+{"question": "What is the difference between a local and a global explanation?", "topic": "explainability", "lang": "en"}
+{"question": "Why is the linear explainer exact for logistic regression?", "topic": "explainability", "lang": "en"}
+{"question": "How do I plot a summary of feature attributions?", "topic": "explainability", "lang": "en"}
+{"question": "How can attributions reveal that the model relies on a spurious word?", "topic": "explainability", "lang": "en"}
+{"question": "Is accuracy parity between groups enough to call a model fair?", "topic": "explainability", "lang": "en"}
+{"question": "How do I communicate a model's reasoning to non-technical stakeholders?", "topic": "explainability", "lang": "en"}
