@@ -1,0 +1,33 @@
+{"question": "O que os componentes da camada de gerenciamento do Kubernetes fazem?", "expected_sources": ["kubernetes/components.pt.md"], "topic": "kubernetes", "lang": "pt"}
+{"question": "O Kubernetes é um sistema PaaS tradicional?", "expected_sources": ["kubernetes/overview.pt.md", "kubernetes/overview.md"], "topic": "kubernetes", "lang": "pt"}
+{"question": "How does Kubernetes provide service discovery and load balancing?", "expected_sources": ["kubernetes/overview.md", "kubernetes/overview.pt.md"], "topic": "kubernetes", "lang": "en"}
+{"question": "Which transport mechanisms does MCP support?", "expected_sources": ["mcp/architecture.mdx"], "topic": "mcp", "lang": "en"}
+{"question": "Which request does an MCP client send to discover the tools a server offers?", "expected_sources": ["mcp/architecture.mdx"], "topic": "mcp", "lang": "en"}
+{"question": "Quais são as camadas da arquitetura do MCP e o que cada uma define?", "expected_sources": ["mcp/architecture.mdx"], "topic": "mcp", "lang": "pt"}
+{"question": "What is an Expectation in Great Expectations?", "expected_sources": ["great-expectations/create-an-expectation.md"], "topic": "data-validation", "lang": "en"}
+{"question": "What does a Validation Definition associate in GX Core?", "expected_sources": ["great-expectations/gx-overview.md"], "topic": "data-validation", "lang": "en"}
+{"question": "Como testar uma Expectation individual contra um Batch de dados no GX?", "expected_sources": ["great-expectations/test-an-expectation.md"], "topic": "data-validation", "lang": "pt"}
+{"question": "How do I start tracking a dataset file with DVC?", "expected_sources": ["dvc/get-started.md"], "topic": "dvc", "lang": "en"}
+{"question": "Como configurar um remote em um bucket S3 no DVC?", "expected_sources": ["dvc/remote-storage.md"], "topic": "dvc", "lang": "pt"}
+{"question": "How do I go back to a previous version of a dataset with DVC?", "expected_sources": ["dvc/get-started.md"], "topic": "dvc", "lang": "en"}
+{"question": "How do I train a model with MLflow autologging for scikit-learn?", "expected_sources": ["mlflow/tracking-quickstart.mdx", "mlflow/tracking.mdx"], "topic": "experiment-tracking", "lang": "en"}
+{"question": "Qual a diferença entre o backend store e o artifact store do MLflow?", "expected_sources": ["mlflow/tracking.mdx"], "topic": "experiment-tracking", "lang": "pt"}
+{"question": "Can I launch multiple MLflow runs in parallel?", "expected_sources": ["mlflow/tracking.mdx"], "topic": "experiment-tracking", "lang": "en"}
+{"question": "What is a flow in Prefect?", "expected_sources": ["prefect/flows.mdx"], "topic": "pipelines", "lang": "en"}
+{"question": "Por que o Prefect tem tanto flows quanto tasks?", "expected_sources": ["prefect/flows.mdx"], "topic": "pipelines", "lang": "pt"}
+{"question": "How is the final state of a Prefect flow run determined when it returns a future?", "expected_sources": ["prefect/flows.mdx"], "topic": "pipelines", "lang": "en"}
+{"question": "Why use the MLflow Model Registry?", "expected_sources": ["mlflow/model-registry.mdx"], "topic": "model-registry", "lang": "en"}
+{"question": "O que é um alias de versão de modelo no MLflow e por que usá-lo?", "expected_sources": ["mlflow/model-registry-tutorial.mdx"], "topic": "model-registry", "lang": "pt"}
+{"question": "How do I load a registered model from the MLflow Model Registry for inference?", "expected_sources": ["mlflow/model-registry-tutorial.mdx"], "topic": "model-registry", "lang": "en"}
+{"question": "What is CML (Continuous Machine Learning)?", "expected_sources": ["cml/readme.md"], "topic": "cicd", "lang": "en"}
+{"question": "Como publicar um relatório como comentário no pull request usando CML?", "expected_sources": ["cml/readme.md"], "topic": "cicd", "lang": "pt"}
+{"question": "How can CML launch self-hosted runners on cloud or on-premise machines?", "expected_sources": ["cml/readme.md"], "topic": "cicd", "lang": "en"}
+{"question": "How does the blue-green strategy switch traffic to the new ReplicaSet in Argo Rollouts?", "expected_sources": ["argo-rollouts/bluegreen.md"], "topic": "deploy-strategies", "lang": "en"}
+{"question": "O que acontece quando autoPromotionEnabled é false em um rollout blue-green?", "expected_sources": ["argo-rollouts/bluegreen.md"], "topic": "deploy-strategies", "lang": "pt"}
+{"question": "How do setWeight and pause steps work in an Argo Rollouts canary?", "expected_sources": ["argo-rollouts/canary.md"], "topic": "deploy-strategies", "lang": "en"}
+{"question": "What is Evidently used for?", "expected_sources": ["evidently/readme.md"], "topic": "monitoring", "lang": "en"}
+{"question": "Como rodar o serviço Evidently UI?", "expected_sources": ["evidently/service.md"], "topic": "monitoring", "lang": "pt"}
+{"question": "Which services does the Evidently and Grafana data drift monitoring example start?", "expected_sources": ["evidently/grafana-data-drift.md"], "topic": "monitoring", "lang": "en"}
+{"question": "How do I explain the predictions of a tree ensemble model like XGBoost with SHAP?", "expected_sources": ["shap/readme.md"], "topic": "explainability", "lang": "en"}
+{"question": "O que são SHAP interaction values?", "expected_sources": ["shap/readme.md"], "topic": "explainability", "lang": "pt"}
+{"question": "Which SHAP explainer can explain any model as a black-box function?", "expected_sources": ["shap/readme.md"], "topic": "explainability", "lang": "en"}

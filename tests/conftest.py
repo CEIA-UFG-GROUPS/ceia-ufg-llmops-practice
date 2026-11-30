@@ -20,6 +20,29 @@ def isolated_settings(monkeypatch):
         monkeypatch.delenv(name.upper(), raising=False)
 
 
+@pytest.fixture
+def tmp_mlflow(tmp_path, monkeypatch):
+    """Point MLflow (tracking, registry, artifacts) at a throwaway SQLite store in `tmp_path`.
+
+    `Settings.mlflow_tracking_uri` reads `MLFLOW_TRACKING_URI`, so the code under test
+    picks this up; chdir keeps the default artifact root (`./mlruns`) inside `tmp_path`.
+    """
+    uri = f"sqlite:///{(tmp_path / 'mlflow.db').as_posix()}"
+    import mlflow
+
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", uri)
+    monkeypatch.setenv("MLFLOW_REGISTRY_URI", uri)
+    # Never wait on a network server: no retries, short timeout.
+    monkeypatch.setenv("MLFLOW_HTTP_REQUEST_MAX_RETRIES", "0")
+    monkeypatch.setenv("MLFLOW_HTTP_REQUEST_TIMEOUT", "5")
+    monkeypatch.setenv("MLFLOW_DISABLE_AGENT_HINT", "1")
+    monkeypatch.chdir(tmp_path)
+    yield uri
+    # The code under test sets MLflow's process-global URIs; don't leak them.
+    mlflow.set_tracking_uri(None)
+    mlflow.set_registry_uri(None)
+
+
 def _fake_client(handler) -> openai.OpenAI:
     """OpenAI client whose HTTP layer is a MockTransport (no network)."""
     return openai.OpenAI(

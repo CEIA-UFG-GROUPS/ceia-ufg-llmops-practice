@@ -20,3 +20,4 @@ mlruns/
 
 # Claude Code local state / agent worktrees
 .claude/
+reports/metrics_*.json
