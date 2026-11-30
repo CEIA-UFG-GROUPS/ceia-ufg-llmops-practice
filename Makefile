@@ -1,4 +1,4 @@
-.PHONY: setup test lint etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06
+.PHONY: setup test lint etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-08
 
 PREFECT_UI := http://localhost:4200
 MLFLOW_UI := http://localhost:5000
@@ -50,3 +50,8 @@ etapa-05:
 # Etapa 06: explicabilidade (SHAP) e fairness do classificador de tópico
 etapa-06:
 	uv run python -m llmops_recap.classifier.train --shap-png reports/shap_summary.png
+
+# Etapa 08: estratégias de deploy (canary, blue-green, shadow) via gateway.
+# Assume a stack no ar (`make up`): gateway em :8000 na frente de rag-v1 e rag-v2.
+etapa-08:
+	uv run python scripts/etapa_08.py
