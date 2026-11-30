@@ -394,6 +394,10 @@ def run_evaluation_task(pipeline, settings: Settings, golden_path: str) -> EvalR
         golden_path=golden_path,
     )
     logger.info("hit@k = %.3f em %d perguntas.", result.hit_at_k, result.n)
+    if result.refusal_accuracy is not None:
+        logger.info(
+            "Taxa de recusa correta nas perguntas fora do corpus: %.2f.", result.refusal_accuracy
+        )
     if result.judge_skipped:
         logger.info("Judge pulado (sem credenciais ou provider indisponível).")
     else:

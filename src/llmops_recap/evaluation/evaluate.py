@@ -3,13 +3,21 @@
 `answer_fn(question)` returns the RAG answer as an object or dict with `answer`
 and `hits` (each hit has `source` and `text`), e.g. `RagPipeline.answer`.
 
-- hit@k: fraction of questions with at least one `expected_sources` entry among
-  the sources of the top-k hits.
-- judge: mean faithfulness and relevance (1-5). With `use_judge=None` the judge
+Golden items may set `"out_of_scope": true` (default false): questions the corpus
+cannot answer, with `expected_sources: []`. The assistant should refuse them.
+
+- hit@k: fraction of in-scope questions with at least one `expected_sources`
+  entry among the sources of the top-k hits (out-of-scope items are ignored).
+- judge: mean faithfulness and relevance (1-5) over in-scope questions.
+- refusal_accuracy: fraction of out-of-scope questions whose answer is a refusal
+  ("não sei" / "I don't know" or equivalent). The judge's `refused` flag decides
+  when available; otherwise `is_refusal` (a PT/EN phrase heuristic). None when
+  the golden set has no out-of-scope items. With `use_judge=None` the judge
   runs only when the provider is usable without asking: openai/gemini need their
   API key; vllm needs no key, so it always counts as "has a judge" (a vLLM that
   is not running is reported and the judge skipped). Without a judge, as in CI
-  on forks without secrets, only hit@k is computed and `judge_skipped` is True.
+  on forks without secrets, only hit@k and the heuristic refusal_accuracy are
+  computed and `judge_skipped` is True.
 
 Results go to `reports/metrics_{variant}.json` and to a run in the MLflow
 experiment `rag-eval` (params `variant`, `provider`, `model`, `prompt_sha`).
@@ -21,6 +29,7 @@ CLI (builds the RagPipeline; `--qdrant memory` needs no Docker):
 import hashlib
 import json
 import logging
+import unicodedata
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -49,6 +58,57 @@ class EvalResult:
     faithfulness: float | None
     relevance: float | None
     judge_skipped: bool
+    refusal_accuracy: float | None = None
+
+
+# Lowercase and accent-free (see `_normalize`); matched as substrings.
+REFUSAL_PHRASES = (
+    # PT
+    "nao sei",
+    "nao tenho informac",
+    "nao ha informac",
+    "nao encontrei",
+    "nao consta",
+    "nao esta no contexto",
+    "nao estao no contexto",
+    "o contexto nao",
+    "os trechos nao",
+    "a documentacao disponivel nao",
+    "nao e possivel responder",
+    "nao consigo responder",
+    "nao posso responder",
+    "nao menciona",
+    "nao aborda",
+    # EN
+    "i don't know",
+    "i do not know",
+    "i don't have information",
+    "i do not have information",
+    "not in the context",
+    "the context does not",
+    "the context doesn't",
+    "the provided context does not",
+    "the provided documentation does not",
+    "no information about",
+    "not mentioned in",
+    "cannot answer",
+    "can't answer",
+    "unable to answer",
+    "does not mention",
+    "doesn't mention",
+)
+
+
+def _normalize(text: str) -> str:
+    text = text.replace("’", "'").lower()
+    decomposed = unicodedata.normalize("NFKD", text)
+    return "".join(c for c in decomposed if not unicodedata.combining(c))
+
+
+def is_refusal(answer: str) -> bool:
+    """Phrase heuristic (PT/EN) for answers that decline: used when there is no judge."""
+    text = _normalize(answer)
+    return any(phrase in text for phrase in REFUSAL_PHRASES)
 
 
 def _get(obj: Any, key: str) -> Any:
@@ -96,44 +156,53 @@ def run_evaluation(
     judge_on = has_judge(settings) if use_judge is None else use_judge
 
     hits_ok = 0
+    n_in_scope = 0
+    refusals: list[bool] = []
     faith: list[int] = []
     relev: list[int] = []
     for item in golden:
+        out_of_scope = bool(item.get("out_of_scope", False))
         result = answer_fn(item["question"])
         hits = list(_get(result, "hits"))
-        hits_ok += hit_at_k(hits, item["expected_sources"], k)
-        if not judge_on:
-            continue
-        context = "\n\n".join(_get(h, "text") for h in hits[:k])
-        try:
-            score = judge_answer(item["question"], context, _get(result, "answer"), settings)
-        except LLMError as exc:
-            if use_judge:  # judge explicitly requested: surface the failure
-                raise
-            logger.warning("Judge unavailable (%s); evaluating retrieval only", exc)
-            judge_on = False
-            faith.clear()
-            relev.clear()
-            continue
-        except ValueError as exc:
-            logger.warning("Ignoring unparseable judge reply: %s", exc)
-            continue
-        faith.append(score.faithfulness)
-        relev.append(score.relevance)
+        answer = _get(result, "answer")
+        if not out_of_scope:
+            n_in_scope += 1
+            hits_ok += hit_at_k(hits, item["expected_sources"], k)
+        score = None
+        if judge_on:
+            context = "\n\n".join(_get(h, "text") for h in hits[:k])
+            try:
+                score = judge_answer(item["question"], context, answer, settings)
+            except LLMError as exc:
+                if use_judge:  # judge explicitly requested: surface the failure
+                    raise
+                logger.warning("Judge unavailable (%s); evaluating retrieval only", exc)
+                judge_on = False
+                faith.clear()
+                relev.clear()
+            except ValueError as exc:
+                logger.warning("Ignoring unparseable judge reply: %s", exc)
+        if out_of_scope:
+            judged = score.refused if score is not None else None
+            refusals.append(is_refusal(answer) if judged is None else judged)
+        elif score is not None:
+            faith.append(score.faithfulness)
+            relev.append(score.relevance)
 
-    n = len(golden)
     eval_result = EvalResult(
         variant=variant,
-        n=n,
-        hit_at_k=hits_ok / n if n else 0.0,
+        n=len(golden),
+        hit_at_k=hits_ok / n_in_scope if n_in_scope else 0.0,
         faithfulness=_mean(faith) if judge_on else None,
         relevance=_mean(relev) if judge_on else None,
         judge_skipped=not judge_on,
+        refusal_accuracy=sum(refusals) / len(refusals) if refusals else None,
     )
+    n = eval_result.n
     if eval_result.judge_skipped:
         logger.info("judge skipped: no credentials for provider '%s'", settings.llm_provider)
 
-    report = {**asdict(eval_result), "k": k}
+    report = {**asdict(eval_result), "k": k, "n_out_of_scope": len(refusals)}
     reports_dir = Path(reports_dir)
     reports_dir.mkdir(parents=True, exist_ok=True)
     report_path = reports_dir / f"metrics_{variant}.json"
@@ -154,6 +223,8 @@ def run_evaluation(
             }
         )
         metrics = {"hit_at_k": eval_result.hit_at_k, "n": n}
+        if eval_result.refusal_accuracy is not None:
+            metrics["refusal_accuracy"] = eval_result.refusal_accuracy
         if not eval_result.judge_skipped:
             metrics |= {
                 m: v

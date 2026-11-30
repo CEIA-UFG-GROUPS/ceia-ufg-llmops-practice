@@ -1,4 +1,4 @@
-"""LLM-as-judge: faithfulness and relevance of a RAG answer, each scored 1-5."""
+"""LLM-as-judge: faithfulness and relevance of a RAG answer (1-5) and whether it is a refusal."""
 
 import json
 import re
@@ -24,15 +24,39 @@ Score the answer from 1 (worst) to 5 (best) on:
 - faithfulness: every claim in the answer is supported by the context (no hallucination).
 - relevance: the answer addresses the question.
 
-Reply with JSON only, for example: {{"faithfulness": 4, "relevance": 5}}"""
+Also report:
+- refused: true if the answer declines to answer or says the information is not
+  available (for example "I don't know" or "Não sei com base na documentação"),
+  false otherwise.
+
+Reply with JSON only, for example: {{"faithfulness": 4, "relevance": 5, "refused": false}}"""
 
 FIELDS = ("faithfulness", "relevance")
+
+
+_TRUE = {"true", "yes", "sim", "1"}
+_FALSE = {"false", "no", "não", "nao", "0"}
 
 
 @dataclass(frozen=True)
 class JudgeScore:
     faithfulness: int
     relevance: int
+    refused: bool | None = None  # None: the judge did not say
+
+
+def _as_bool(value) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, int | float):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().strip('"').lower()
+        if text in _TRUE:
+            return True
+        if text in _FALSE:
+            return False
+    return None
 
 
 def _clamp(value) -> int:
@@ -44,7 +68,9 @@ def parse_scores(reply: str) -> JudgeScore:
 
     Tolerant to prose or code fences around the JSON, to numbers sent as
     strings or floats, and to out-of-range values (clamped to 1-5).
-    Raises `ValueError` when a score cannot be found.
+    Raises `ValueError` when a score cannot be found. `refused` is optional:
+    accepts booleans, 0/1 or "true"/"false"-like strings, and is None when absent
+    or unreadable (callers then fall back to a phrase heuristic).
     """
     data: dict = {}
     match = re.search(r"\{.*\}", reply, re.DOTALL)
@@ -63,7 +89,11 @@ def parse_scores(reply: str) -> JudgeScore:
             scores[field] = _clamp(value)
         except (TypeError, ValueError) as exc:
             raise ValueError(f"judge reply has no valid '{field}' score: {reply!r}") from exc
-    return JudgeScore(**scores)
+    refused = _as_bool(data.get("refused")) if isinstance(data, dict) else None
+    if refused is None:
+        found = re.search(r'"?refused"?\s*[:=]\s*"?(true|false|yes|no|1|0)\b', reply, re.IGNORECASE)
+        refused = _as_bool(found.group(1)) if found else None
+    return JudgeScore(**scores, refused=refused)
 
 
 def judge_answer(
