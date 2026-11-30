@@ -231,9 +231,9 @@ def test_feast_apply_and_online_roundtrip(tmp_path): ...  # apply + materialize 
 **Interfaces:**
 - Consumes: `TOPICS`, `llm.chat` (só no script gerador)
 - Produces:
-  - `data/golden/topic_train.jsonl`: `{"question", "topic", "lang"}`, ≈20 perguntas por tópico, metade PT metade EN (gerado uma vez via LLM pelo script, revisado, versionado em DVC).
+  - `data/golden/topic_train.jsonl`: `{"question", "topic", "lang"}`, ≈45 perguntas por tópico, **só PT-BR** (130 manuais + geradas via LLM pelo script, revisadas, versionado em DVC).
   - `train.train_topic_classifier(df) -> sklearn.Pipeline` (TfidfVectorizer word 1–2-gram + LogisticRegression, `random_state=42`)
-  - `train.evaluate_classifier(model, df) -> dict` com `accuracy`, `accuracy_pt`, `accuracy_en`, `fairness_gap = abs(pt - en)`
+  - `train.evaluate_classifier(model, df) -> dict` com `accuracy`, `accuracy_by_topic`, `best_topic`, `worst_topic`, `fairness_gap = acc(best) - acc(worst)`
   - `train.predict_topic(model, question) -> tuple[str, float]` (classe, proba)
   - `explain.explain_question(model, question, top_n=8) -> list[tuple[str, float]]` (tokens e valores SHAP para a classe prevista, `shap.LinearExplainer`)
   - `explain.save_shap_summary(model, df, path) -> Path` (PNG)
@@ -247,7 +247,7 @@ def test_classifier_learns_keywords(train_df):
 
 def test_fairness_gap_reported(train_df):
     r = evaluate_classifier(train_topic_classifier(train_df), train_df)
-    assert set(r) >= {"accuracy","accuracy_pt","accuracy_en","fairness_gap"}
+    assert set(r) >= {"accuracy","accuracy_by_topic","best_topic","worst_topic","fairness_gap"}
 
 def test_shap_top_token_is_keyword(train_df):
     toks = explain_question(train_topic_classifier(train_df), "canary deploy rollout")
