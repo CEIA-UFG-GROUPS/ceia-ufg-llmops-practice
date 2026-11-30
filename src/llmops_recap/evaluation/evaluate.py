@@ -13,6 +13,9 @@ and `hits` (each hit has `source` and `text`), e.g. `RagPipeline.answer`.
 
 Results go to `reports/metrics_{variant}.json` and to a run in the MLflow
 experiment `rag-eval` (params `variant`, `provider`, `model`, `prompt_sha`).
+
+CLI (builds the RagPipeline; `--qdrant memory` needs no Docker):
+  python -m llmops_recap.evaluation.evaluate --variant v1 [--qdrant memory] [--mlflow-uri URI]
 """
 
 import hashlib
@@ -27,6 +30,7 @@ import mlflow
 
 from llmops_recap.config import Settings
 from llmops_recap.evaluation.judge import judge_answer
+from llmops_recap.index.store import DEFAULT_EMBEDDINGS_PATH
 from llmops_recap.llm import LLMError
 from llmops_recap.tracking.registry import load_prompt
 
@@ -162,3 +166,74 @@ def run_evaluation(
         mlflow.log_metrics(metrics)
         mlflow.log_artifact(str(report_path))
     return eval_result
+
+
+def build_eval_pipeline(
+    settings: Settings,
+    *,
+    qdrant: str = "server",
+    embeddings_path: str | Path = DEFAULT_EMBEDDINGS_PATH,
+    embedder: Any | None = None,
+):
+    """RagPipeline for the evaluation CLI.
+
+    `qdrant="server"` uses `QDRANT_URL`; `qdrant="memory"` loads the pre-computed
+    embeddings into an in-memory Qdrant, so the evaluation runs without Docker.
+    """
+    from qdrant_client import QdrantClient
+
+    from llmops_recap.index.store import build_index, load_embeddings
+    from llmops_recap.rag.service import build_pipeline_from_settings
+
+    client = None
+    if qdrant == "memory":
+        df, vectors = load_embeddings(embeddings_path)
+        client = QdrantClient(":memory:")
+        count = build_index(df, vectors, client, settings.qdrant_collection)
+        logger.info("Loaded %d chunks from %s into in-memory Qdrant", count, embeddings_path)
+    return build_pipeline_from_settings(settings, embedder=embedder, qdrant=client)
+
+
+def main(argv: list[str] | None = None) -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Evaluate a RAG variant on the golden set.")
+    parser.add_argument("--variant", choices=["v1", "v2"], required=True)
+    parser.add_argument(
+        "--qdrant",
+        choices=["server", "memory"],
+        default="server",
+        help="memory: load data/index/embeddings.parquet into an in-memory Qdrant.",
+    )
+    parser.add_argument("--embeddings", type=Path, default=DEFAULT_EMBEDDINGS_PATH)
+    parser.add_argument("--mlflow-uri", default=None, help="Default: MLFLOW_TRACKING_URI.")
+    parser.add_argument("--golden", type=Path, default=DEFAULT_GOLDEN_PATH)
+    parser.add_argument("--k", type=int, default=5)
+    judge = parser.add_mutually_exclusive_group()
+    judge.add_argument("--judge", dest="use_judge", action="store_true", default=None)
+    judge.add_argument("--no-judge", dest="use_judge", action="store_false")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    for noisy in ("httpx", "httpx2", "huggingface_hub", "openai"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    update: dict[str, Any] = {"rag_variant": args.variant}
+    if args.mlflow_uri:
+        update["mlflow_tracking_uri"] = args.mlflow_uri
+    settings = Settings().model_copy(update=update)
+
+    pipeline = build_eval_pipeline(settings, qdrant=args.qdrant, embeddings_path=args.embeddings)
+    result = run_evaluation(
+        args.variant,
+        answer_fn=pipeline.answer,
+        settings=settings,
+        golden_path=args.golden,
+        k=args.k,
+        use_judge=args.use_judge,
+    )
+    print(json.dumps(asdict(result), indent=2))
+
+
+if __name__ == "__main__":
+    main()

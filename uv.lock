@@ -1696,6 +1696,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "dvc", extra = ["s3"] },
+    { name = "fastapi" },
     { name = "feast" },
     { name = "great-expectations" },
     { name = "matplotlib" },
@@ -1709,6 +1710,7 @@ dependencies = [
     { name = "scikit-learn" },
     { name = "sentence-transformers" },
     { name = "shap" },
+    { name = "uvicorn" },
 ]
 
 [package.dev-dependencies]
@@ -1721,6 +1723,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "dvc", extras = ["s3"], specifier = ">=3.67.1" },
+    { name = "fastapi", specifier = ">=0.165.0" },
     { name = "feast", specifier = ">=0.68.0" },
     { name = "great-expectations", specifier = ">=1.25.0" },
     { name = "matplotlib", specifier = ">=3.11.2" },
@@ -1734,6 +1737,7 @@ requires-dist = [
     { name = "scikit-learn", specifier = ">=1.9.1" },
     { name = "sentence-transformers", specifier = ">=6.3.0" },
     { name = "shap", specifier = ">=0.51.0" },
+    { name = "uvicorn", specifier = ">=0.55.0" },
 ]
 
 [package.metadata.requires-dev]
