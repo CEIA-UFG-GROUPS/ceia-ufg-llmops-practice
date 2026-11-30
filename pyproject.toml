@@ -6,6 +6,7 @@ readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "dvc[s3]>=3.67.1",
+    "feast>=0.68.0",
     "great-expectations>=1.25.0",
     "matplotlib>=3.11.2",
     "mlflow>=3.18.0",
@@ -13,6 +14,8 @@ dependencies = [
     "pandas>=3.1.2",
     "pyarrow>=26.0.1",
     "pydantic-settings>=2.0",
+    # Feast's file offline store imports pytz, which pandas 3 no longer pulls in.
+    "pytz>=2026.6",
     "qdrant-client>=1.20.0",
     "scikit-learn>=1.9.1",
     # Pulls torch from PyPI on purpose (no extra PyTorch index): on Windows/macOS that is
@@ -53,3 +56,9 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.uv]
+# Every feast release (<=0.68) declares pandas<3, but the project is on pandas 3.
+# Override that bound; tests/features exercise the Feast paths we use (apply,
+# materialize from a local parquet source, online read from SQLite).
+override-dependencies = ["pandas>=3.1.2"]
