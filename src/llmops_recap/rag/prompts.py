@@ -14,16 +14,23 @@ PROMPTS: dict[str, str] = {
         "Question: {question}\n"
         "Answer:"
     ),
+    # The language rule sits right after the question on purpose: placed only at the top,
+    # it lost to the Portuguese refusal sentence and to Portuguese context passages, and
+    # English questions got Portuguese answers. The refusal is given in both languages.
     "v2": (
         "You are an assistant for MLOps tool documentation.\n"
         "Rules:\n"
-        "- Answer in the same language as the question.\n"
         "- Use only the numbered context passages below and cite the ones you use as [n].\n"
-        "- If the answer is not in the context, reply only "
-        '"Não sei com base na documentação disponível." '
-        "(or the equivalent sentence in the question's language) and do not make anything up.\n\n"
+        "- If the answer is not in the context, do not make anything up and reply only with "
+        "the refusal sentence in the question's language:\n"
+        '  - English question: "I don\'t know based on the available documentation."\n'
+        '  - Portuguese question: "Não sei com base na documentação disponível."\n'
+        "- The context may mix English and Portuguese passages; that never changes the "
+        "language of the answer.\n\n"
         "Context:\n{context}\n\n"
-        "Question: {question}\n"
+        "Question: {question}\n\n"
+        "Answer in the same language as the question above: English question -> English "
+        "answer, Portuguese question -> Portuguese answer.\n"
         "Answer:"
     ),
 }
