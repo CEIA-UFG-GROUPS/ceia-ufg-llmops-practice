@@ -1,0 +1,24 @@
+# Only pyproject.toml, uv.lock, README.md, src/ and feature_repo/ go into the image.
+# Data comes from the host (bind mounts), never baked in.
+.git
+.github
+.claude
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.ruff_cache
+.mypy_cache
+.dvc/cache
+.dvc/tmp
+data
+mlruns
+runtime
+reports
+docs
+tests
+k8s
+scripts
