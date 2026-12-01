@@ -2,7 +2,7 @@
     analytics = false
     remote = public
 ['remote "public"']
-    url = https://huggingface.co/datasets/CHANGE_ME/llmops-recap/resolve/main/dvc-store
+    url = https://huggingface.co/datasets/lucas-wa/llmops-recap/resolve/main/dvc-store
 ['remote "minio"']
     url = s3://dvc
     endpointurl = http://localhost:9000

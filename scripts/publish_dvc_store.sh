@@ -3,7 +3,7 @@
 # so students can `dvc pull` it anonymously through the `public` (HTTP) remote.
 #
 # Usage (maintainers only, run once after `dvc add` + `git commit`):
-#   huggingface-cli login            # or: export HF_TOKEN=...
+#   hf auth login                    # or: export HF_TOKEN=...
 #   scripts/publish_dvc_store.sh <hf-user-or-org>/llmops-recap
 #
 # Then point the `public` remote at the dataset (replacing CHANGE_ME) and commit:
@@ -20,10 +20,10 @@ fi
 cd "$(git rev-parse --show-toplevel)"
 
 # Prefer an installed CLI; fall back to running it through uvx (no global install needed).
-if command -v huggingface-cli >/dev/null 2>&1; then
-  HF_CLI=(huggingface-cli)
+if command -v hf >/dev/null 2>&1; then
+  HF_CLI=(hf)
 else
-  HF_CLI=(uvx --from huggingface_hub huggingface-cli)
+  HF_CLI=(uvx --from huggingface_hub hf)
 fi
 
 STAGING="$(mktemp -d)"
