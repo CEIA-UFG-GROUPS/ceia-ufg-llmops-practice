@@ -80,7 +80,7 @@ etapa-00:
 
 # Etapa 01: dados versionados com DVC + validação com Great Expectations/Pytest
 etapa-01:
-	uv run dvc pull
+	-uv run dvc pull
 	uv run pytest tests/validation -v
 	uv run python scripts/etapa_01.py
 	@echo "📖 docs/etapas/01-dados-dvc-validacao.md"
