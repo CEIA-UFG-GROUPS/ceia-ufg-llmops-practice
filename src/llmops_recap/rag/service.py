@@ -3,6 +3,9 @@
   POST /ask {"question": "..."} -> RagAnswer
   GET  /health                  -> {"status", "variant", "provider", "model"}
 
+The embedding model is warmed up in the lifespan, before the server accepts requests, so
+`/health` (the compose healthcheck) only answers once retrieval is ready.
+
 LLM failures (missing/invalid key, quota, unreachable vLLM) return 503 with a
 PT-BR message that names the provider and suggests switching `LLM_PROVIDER`.
 
@@ -12,6 +15,7 @@ Run (variant from RAG_VARIANT, port from PORT, default 8101):
 
 import logging
 import os
+from contextlib import asynccontextmanager
 from typing import Annotated
 
 from fastapi import FastAPI, Request
@@ -20,7 +24,7 @@ from pydantic import BaseModel, StringConstraints
 from qdrant_client import QdrantClient
 
 from llmops_recap.config import Settings
-from llmops_recap.index.embeddings import BgeM3Embedder, Embedder
+from llmops_recap.index.embeddings import BgeM3Embedder, Embedder, warm_up
 from llmops_recap.llm import LLMError
 from llmops_recap.rag.pipeline import RagAnswer, RagPipeline
 from llmops_recap.tracking.registry import check_server, load_champion_classifier
@@ -35,7 +39,13 @@ class AskRequest(BaseModel):
 
 
 def create_app(pipeline: RagPipeline) -> FastAPI:
-    app = FastAPI(title=f"RAG {pipeline.variant}")
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        # Load BGE-M3 before the port answers (lazy otherwise: the first /ask would pay it).
+        warm_up(pipeline.embedder)
+        yield
+
+    app = FastAPI(title=f"RAG {pipeline.variant}", lifespan=lifespan)
 
     @app.exception_handler(LLMError)
     async def llm_error_handler(request: Request, exc: LLMError) -> JSONResponse:

@@ -127,6 +127,15 @@ def test_open_webui_connects_to_the_mcp_server(compose):
     assert webui["depends_on"]["mcp"]["condition"] == "service_healthy"
 
 
+def test_embedder_services_run_offline_with_room_to_load_the_model(compose):
+    services = compose["services"]
+    for name in ("rag-v1", "rag-v2", "mcp"):
+        assert services[name]["environment"]["HF_HUB_OFFLINE"] == "1", name
+        start = services[name]["healthcheck"]["start_period"]
+        assert start.endswith("s") and int(start[:-1]) >= 120, (name, start)
+    assert "HF_HUB_OFFLINE" not in services["gateway"]["environment"]
+
+
 def test_gpu_override(compose_gpu):
     services = compose_gpu["services"]
     vllm = services["vllm"]

@@ -256,3 +256,17 @@ async def test_mlflow_down_fails_fast(make_client, monkeypatch):
         res = await client.call_tool("get_model_version", {}, raise_on_error=False)
     assert res.is_error
     assert "unreachable" in res.content[0].text
+
+
+def test_warm_up_loads_the_embedder(fake_embedder):
+    calls = []
+
+    class Spy:
+        dim = fake_embedder.dim
+
+        def encode(self, texts):
+            calls.append(list(texts))
+            return fake_embedder.encode(texts)
+
+    Backends(Settings(), embedder=Spy()).warm_up()
+    assert calls == [["warmup"]]

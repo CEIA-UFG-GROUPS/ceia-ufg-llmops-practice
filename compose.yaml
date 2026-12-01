@@ -41,8 +41,33 @@ x-app-data: &app-data
   - ./data/index:/app/data/index:ro
   - ./data/golden:/app/data/golden:ro
   - feast-data:/app/data/features
-  # Hugging Face cache of the host (BGE-M3 pre-downloaded by `make setup`).
+  # Hugging Face cache of the host. `make setup` MUST have downloaded BGE-M3 into it:
+  # the services that embed run with HF_HUB_OFFLINE=1 and never download at start.
   - ${HF_CACHE_DIR:-~/.cache/huggingface}:/home/app/.cache/huggingface
+
+# Services that load BGE-M3 (rag-v1, rag-v2, mcp): model read from the mounted HF cache
+# only (no Hub calls, no surprise multi-GB download at class time) and warmed up before
+# the port opens, so the healthcheck turns green only when retrieval is ready.
+x-embedder-env: &embedder-env
+  HF_HUB_OFFLINE: "1"
+
+# /health of a Python service of the app image, on its PORT.
+x-app-healthcheck: &app-healthcheck
+  test:
+    - CMD
+    - python
+    - -c
+    - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['PORT'] + '/health', timeout=3)"
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+# Same check with room for loading BGE-M3 (~2 GB) on CPU, which can take minutes on a
+# laptop. Failures inside start_period do not count; the first success marks it healthy.
+x-embedder-healthcheck: &embedder-healthcheck
+  <<: *app-healthcheck
+  start_period: 240s
 
 x-app-env-file: &app-env-file
   - path: .env
@@ -199,7 +224,7 @@ services:
     command: ["python", "-m", "llmops_recap.rag.service"]
     env_file: *app-env-file
     environment:
-      <<: *app-env
+      <<: [*app-env, *embedder-env]
       RAG_VARIANT: v1
       PORT: "8101"
     ports:
@@ -210,16 +235,7 @@ services:
         condition: service_healthy
       mlflow:
         condition: service_healthy
-    healthcheck: &app-healthcheck
-      test:
-        - CMD
-        - python
-        - -c
-        - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['PORT'] + '/health', timeout=3)"
-      interval: 5s
-      timeout: 5s
-      retries: 30
-      start_period: 30s
+    healthcheck: *embedder-healthcheck
     restart: unless-stopped
 
   rag-v2:
@@ -228,14 +244,14 @@ services:
     command: ["python", "-m", "llmops_recap.rag.service"]
     env_file: *app-env-file
     environment:
-      <<: *app-env
+      <<: [*app-env, *embedder-env]
       RAG_VARIANT: v2
       PORT: "8102"
     ports:
       - "8102:8102"
     volumes: *app-data
     depends_on: *rag-depends
-    healthcheck: *app-healthcheck
+    healthcheck: *embedder-healthcheck
     restart: unless-stopped
 
   gateway:
@@ -274,7 +290,7 @@ services:
     command: ["python", "-m", "llmops_recap.mcp_server.server"]
     env_file: *app-env-file
     environment:
-      <<: *app-env
+      <<: [*app-env, *embedder-env]
       PORT: "8765"
       GATEWAY_URL: http://gateway:8000
     ports:
@@ -287,10 +303,8 @@ services:
         condition: service_healthy
       mlflow:
         condition: service_healthy
-    healthcheck:
-      <<: *app-healthcheck
-      # The port only opens after BGE-M3 is loaded and warmed up (CPU: up to minutes).
-      start_period: 180s
+    # The port only opens after BGE-M3 is loaded and warmed up.
+    healthcheck: *embedder-healthcheck
     restart: unless-stopped
 
   # ------------------------------------------------------------------ client

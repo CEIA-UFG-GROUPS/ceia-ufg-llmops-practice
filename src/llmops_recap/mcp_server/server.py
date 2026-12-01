@@ -27,7 +27,6 @@ import logging
 import os
 import re
 import threading
-import time
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
@@ -41,7 +40,7 @@ from starlette.responses import JSONResponse
 
 from llmops_recap.config import Settings
 from llmops_recap.gateway.routing import GatewayConfig
-from llmops_recap.index.embeddings import Embedder
+from llmops_recap.index.embeddings import Embedder, warm_up
 from llmops_recap.index.store import search
 from llmops_recap.topics import TOPICS
 from llmops_recap.tracking.registry import CHAMPION_ALIAS, CLASSIFIER_NAME, check_server
@@ -144,9 +143,7 @@ class Backends:
 
     def warm_up(self) -> None:
         """Load the embedding model now (first `encode`) instead of on the first search."""
-        started = time.perf_counter()
-        self.embedder().encode(["warmup"])
-        logger.info("Embedder warmed up in %.1f s", time.perf_counter() - started)
+        warm_up(self.embedder())
 
     # ------------------------------------------------------------ MLflow
     def mlflow(self):

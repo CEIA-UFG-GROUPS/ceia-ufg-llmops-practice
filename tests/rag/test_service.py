@@ -129,3 +129,38 @@ def test_eval_pipeline_loads_embeddings_in_memory(
     assert pipeline.qdrant.count("docs", exact=True).count == len(chunks_df)
     hits = pipeline._search(chunks_df["text"][0], None)
     assert hits[0].chunk_id == chunks_df["chunk_id"][0]
+
+
+class SpyEmbedder:
+    def __init__(self, inner) -> None:
+        self.inner = inner
+        self.dim = inner.dim
+        self.calls: list[list[str]] = []
+
+    def encode(self, texts):
+        self.calls.append(list(texts))
+        return self.inner.encode(texts)
+
+
+def test_startup_warms_up_the_embedder(make_pipeline):
+    pipeline = make_pipeline(None)
+    pipeline.embedder = spy = SpyEmbedder(pipeline.embedder)
+    app = create_app(pipeline)
+    assert spy.calls == []
+    with TestClient(app) as c:  # the context manager runs the lifespan
+        assert spy.calls == [["warmup"]]
+        assert c.get("/health").status_code == 200
+
+
+def test_startup_fails_when_the_model_cannot_load(make_pipeline, caplog):
+    class Broken:
+        dim = 16
+
+        def encode(self, texts):
+            raise OSError("model not in cache")
+
+    pipeline = make_pipeline(None)
+    pipeline.embedder = Broken()
+    with pytest.raises(OSError), TestClient(create_app(pipeline)):
+        pass
+    assert "make setup" in caplog.text

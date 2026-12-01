@@ -1,6 +1,7 @@
 """Text embedders: the `Embedder` protocol and the BGE-M3 implementation."""
 
 import logging
+import time
 from typing import Protocol, runtime_checkable
 
 import numpy as np
@@ -62,3 +63,23 @@ class BgeM3Embedder:
             show_progress_bar=len(texts) > self.batch_size,
         )
         return np.asarray(vectors, dtype=np.float32)
+
+
+def warm_up(embedder: Embedder) -> float:
+    """Encode one text so a lazy model loads now (service startup), not on the first request.
+
+    Returns the elapsed seconds. On failure logs a hint (the compose services run with
+    HF_HUB_OFFLINE=1, so the model must already be in the Hugging Face cache) and re-raises.
+    """
+    started = time.perf_counter()
+    try:
+        embedder.encode(["warmup"])
+    except Exception:
+        logger.error(
+            "Could not load the embedding model. With HF_HUB_OFFLINE=1 it must already be "
+            "in the Hugging Face cache: run `make setup` (pre-downloads BAAI/bge-m3)."
+        )
+        raise
+    elapsed = time.perf_counter() - started
+    logger.info("Embedder warmed up in %.1f s", elapsed)
+    return elapsed
