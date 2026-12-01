@@ -6,8 +6,7 @@
 #   make reset     # stop and delete every named volume
 #
 # Host ports (Global Constraints): gateway 8000, rag-v1 8101, rag-v2 8102, MLflow 5000,
-# Prefect 4200, Qdrant 6333, MinIO 9000/9001, Open WebUI 3000 (MCP 8765 comes with
-# the `mcp` service).
+# Prefect 4200, Qdrant 6333, MinIO 9000/9001, MCP 8765, Open WebUI 3000.
 #
 # Secrets come from `.env` (env_file + interpolation). Do not paste the output of
 # `docker compose config` anywhere: it contains the API keys.
@@ -267,7 +266,32 @@ services:
     healthcheck: *app-healthcheck
     restart: unless-stopped
 
-  # TODO(Task 12): `mcp` service (FastMCP, :8765/mcp) and its connection in Open WebUI.
+  # MCP server (FastMCP, streamable HTTP on :8765/mcp): tools over the RAG (via the
+  # gateway), Qdrant, MLflow and the gateway's admin API. Open WebUI connects to it below.
+  mcp:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    command: ["python", "-m", "llmops_recap.mcp_server.server"]
+    env_file: *app-env-file
+    environment:
+      <<: *app-env
+      PORT: "8765"
+      GATEWAY_URL: http://gateway:8000
+    ports:
+      - "8765:8765"
+    volumes: *app-data
+    depends_on:
+      gateway:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    healthcheck:
+      <<: *app-healthcheck
+      # The port only opens after BGE-M3 is loaded and warmed up (CPU: up to minutes).
+      start_period: 180s
+    restart: unless-stopped
 
   # ------------------------------------------------------------------ client
   open-webui:
@@ -290,6 +314,14 @@ services:
       ENABLE_TAGS_GENERATION: "False"
       ENABLE_FOLLOW_UP_GENERATION: "False"
       ENABLE_AUTOCOMPLETE_GENERATION: "False"
+      # MCP tool server (native streamable HTTP support in v0.13.x, read from this env by
+      # open_webui/config.py). `info.id` names the tools in the chat (llmops_<tool>);
+      # the `user:*` read grant makes it usable by every user, not only admins.
+      TOOL_SERVER_CONNECTIONS: >-
+        [{"type": "mcp", "url": "http://mcp:8765/mcp", "path": "", "auth_type": "none",
+        "key": "", "config": {"enable": true, "access_grants": [{"principal_type": "user",
+        "principal_id": "*", "permission": "read"}]}, "info": {"id": "llmops",
+        "name": "LLMOps Recap", "description": "RAG, MLflow e gateway de deploy"}}]
       ANONYMIZED_TELEMETRY: "false"
       DO_NOT_TRACK: "true"
     ports:
@@ -298,6 +330,8 @@ services:
       - open-webui-data:/app/backend/data
     depends_on:
       gateway:
+        condition: service_healthy
+      mcp:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "curl --silent --fail http://localhost:8080/health || exit 1"]

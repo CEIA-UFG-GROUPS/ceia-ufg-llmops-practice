@@ -1,4 +1,4 @@
-.PHONY: setup doctor up up-gpu down reset ps urls test lint 	etapa-00 etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-07 etapa-08 etapa-09
+.PHONY: setup doctor up up-gpu down reset ps urls test lint 	etapa-00 etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-07 etapa-08 etapa-09 etapa-11
 
 PREFECT_UI := http://localhost:4200
 MLFLOW_UI := http://localhost:5000
@@ -58,6 +58,7 @@ urls:
 	@echo "Gateway (RAG):      http://localhost:8000/docs"
 	@echo "RAG v1 / v2:        http://localhost:8101/docs  http://localhost:8102/docs"
 	@echo "Open WebUI:         http://localhost:3000"
+	@echo "MCP (streamable):   http://localhost:8765/mcp"
 	@echo "MLflow:             $(MLFLOW_UI)"
 	@echo "Prefect:            $(PREFECT_UI)"
 	@echo "Qdrant:             http://localhost:6333/dashboard"
@@ -129,3 +130,8 @@ etapa-08:
 # Assume a stack no ar (`make up`): gateway em :8000 gravando o log em runtime/logs/.
 etapa-09:
 	uv run python scripts/etapa_09.py
+
+# Etapa 11: grand finale -- servidor MCP (tools sobre RAG, MLflow e gateway) + Open WebUI.
+# Assume a stack no ar (`make up`): serviço mcp em :8765/mcp e Open WebUI em :3000.
+etapa-11:
+	uv run python scripts/etapa_11.py

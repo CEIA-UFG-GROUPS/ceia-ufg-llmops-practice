@@ -1,5 +1,6 @@
 """Static checks of the compose files (no Docker needed)."""
 
+import json
 import re
 from pathlib import Path
 
@@ -19,6 +20,7 @@ EXPECTED_PORTS = {
     "prefect": {4200},
     "qdrant": {6333},
     "minio": {9000, 9001},
+    "mcp": {8765},
     "open-webui": {3000},
 }
 
@@ -67,7 +69,7 @@ def test_every_image_is_pinned(compose, compose_gpu):
 
 
 def test_core_services_present(compose):
-    expected = {"qdrant", "mlflow", "prefect", "minio", "rag-v1", "rag-v2", "gateway"}
+    expected = {"qdrant", "mlflow", "prefect", "minio", "rag-v1", "rag-v2", "gateway", "mcp"}
     assert expected | {"open-webui", "bootstrap"} <= set(compose["services"])
 
 
@@ -81,7 +83,7 @@ def test_host_ports_match_global_constraints(compose):
 
 def test_dependencies_wait_for_health(compose):
     services = compose["services"]
-    for name in ("rag-v1", "rag-v2", "gateway", "open-webui", "bootstrap"):
+    for name in ("rag-v1", "rag-v2", "gateway", "mcp", "open-webui", "bootstrap"):
         for dep, cond in services[name]["depends_on"].items():
             assert cond["condition"] == "service_healthy", (name, dep)
             assert "healthcheck" in services[dep], dep
@@ -100,6 +102,29 @@ def test_open_webui_uses_the_gateway(compose):
     assert env["OPENAI_API_BASE_URLS"].split(";")[0] == "http://gateway:8000/v1"
     assert len(env["OPENAI_API_BASE_URLS"].split(";")) == len(env["OPENAI_API_KEYS"].split(";"))
     assert env["WEBUI_AUTH"] == "False"
+
+
+def test_mcp_service(compose):
+    mcp = compose["services"]["mcp"]
+    assert mcp["command"] == ["python", "-m", "llmops_recap.mcp_server.server"]
+    assert mcp["image"] == compose["services"]["gateway"]["image"]
+    assert mcp["environment"]["PORT"] == "8765"
+    assert mcp["environment"]["GATEWAY_URL"] == "http://gateway:8000"
+    assert {"gateway", "qdrant", "mlflow"} <= set(mcp["depends_on"])
+    # Shared app healthcheck: GET http://127.0.0.1:$PORT/health.
+    assert "/health" in mcp["healthcheck"]["test"][-1]
+
+
+def test_open_webui_connects_to_the_mcp_server(compose):
+    webui = compose["services"]["open-webui"]
+    connections = json.loads(webui["environment"]["TOOL_SERVER_CONNECTIONS"])
+    assert len(connections) == 1
+    conn = connections[0]
+    assert conn["type"] == "mcp"
+    assert conn["url"] == "http://mcp:8765/mcp"
+    assert conn["config"]["enable"] is True
+    assert conn["info"]["id"]
+    assert webui["depends_on"]["mcp"]["condition"] == "service_healthy"
 
 
 def test_gpu_override(compose_gpu):

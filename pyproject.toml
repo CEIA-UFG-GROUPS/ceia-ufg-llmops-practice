@@ -8,6 +8,7 @@ dependencies = [
     "dvc[s3]>=3.67.1",
     "evidently>=0.7.23",
     "fastapi>=0.165.0",
+    "fastmcp>=4.2.6",
     "feast>=0.68.0",
     "great-expectations>=1.25.0",
     "httpx>=0.29.0",

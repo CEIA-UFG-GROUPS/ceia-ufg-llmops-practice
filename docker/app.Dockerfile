@@ -1,6 +1,7 @@
 # Single image for every Python service of the practice: rag-v1/rag-v2
 # (`python -m llmops_recap.rag.service`), the deploy gateway
-# (`python -m llmops_recap.gateway.app`) and the one-shot bootstrap
+# (`python -m llmops_recap.gateway.app`), the MCP server
+# (`python -m llmops_recap.mcp_server.server`) and the one-shot bootstrap
 # (`python -m llmops_recap.pipelines.flows ...`).
 #
 # Build args:
@@ -85,5 +86,5 @@ ENV PATH=/app/.venv/bin:$PATH \
 
 USER app
 
-EXPOSE 8000 8101 8102
+EXPOSE 8000 8101 8102 8765
 CMD ["python", "-m", "llmops_recap.rag.service"]
