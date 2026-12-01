@@ -1,0 +1,53 @@
+# One-shot: loads the pre-computed embeddings of corpus v1 (data/index, mounted into the
+# kind node by kind-config.yaml) into the cluster's Qdrant. No model and no MLflow needed.
+# A Job's spec is immutable: `make k8s-up` deletes it before applying it again.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: index-v1
+  namespace: llmops-recap
+  labels:
+    app: index
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels:
+        app: index
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: index
+          image: llmops-recap-app:0.1.0
+          imagePullPolicy: IfNotPresent
+          command:
+            - python
+            - -m
+            - llmops_recap.index.store
+            - load
+            - --embeddings
+            - data/index/embeddings.parquet
+          # Same QDRANT_COLLECTION as the RAG pods if .env changes it.
+          envFrom:
+            - secretRef:
+                name: llm-keys
+                optional: true
+          env:
+            - name: QDRANT_URL
+              value: http://qdrant:6333
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              cpu: "1"
+              memory: 2Gi
+          volumeMounts:
+            - name: index-data
+              mountPath: /app/data/index
+              readOnly: true
+      volumes:
+        - name: index-data
+          hostPath:
+            path: /mnt/llmops/data/index
+            type: Directory

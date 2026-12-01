@@ -1,0 +1,43 @@
+# Canary at the edge with ingress-nginx: the main Ingress sends traffic to rag-v1 and the
+# canary Ingress (same host and path) diverts `canary-weight`% of it to rag-v2.
+# Change the split live with `make k8s-canary WEIGHT=30` (kubectl annotate --overwrite).
+# No host: matches any Host header, so http://localhost:8080/ask works.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rag
+  namespace: llmops-recap
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rag-v1
+                port:
+                  name: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rag-canary
+  namespace: llmops-recap
+  annotations:
+    nginx.ingress.kubernetes.io/canary: "true"
+    # Same initial split as the gateway's default (10% to v2).
+    nginx.ingress.kubernetes.io/canary-weight: "10"
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rag-v2
+                port:
+                  name: http

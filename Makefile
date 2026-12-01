@@ -140,3 +140,58 @@ etapa-10:
 # Assume a stack no ar (`make up`): serviço mcp em :8765/mcp e Open WebUI em :3000.
 etapa-11:
 	uv run python scripts/etapa_11.py
+
+# ------------------------------------------------------------ bônus: Kubernetes (kind)
+# Cluster kind `llmops-recap` com ingress-nginx; RAG v1/v2 atrás de um Ingress canary em
+# http://localhost:8080. Requer kind v0.33.0 e kubectl; antes, `make setup` (imagem do
+# app, data/index via DVC e BGE-M3 no cache do HF) e o .env com a chave. Ver k8s/README.md.
+.PHONY: k8s-up k8s-canary k8s-demo k8s-down
+
+KIND_CLUSTER := llmops-recap
+K8S_NS := llmops-recap
+APP_IMAGE := llmops-recap-app:0.1.0
+INGRESS_NGINX_MANIFEST := https://raw.githubusercontent.com/kubernetes/ingress-nginx/controller-v1.15.1/deploy/static/provider/kind/deploy.yaml
+KUBECTL := kubectl --context kind-$(KIND_CLUSTER)
+
+k8s-up:
+	@test -f .env || { echo "Falta o .env (cp .env.example .env) com a chave de API."; exit 1; }
+	@test -f data/index/embeddings.parquet || { echo "Falta data/index/embeddings.parquet: rode make setup."; exit 1; }
+	@docker image inspect $(APP_IMAGE) >/dev/null 2>&1 || { echo "Falta a imagem $(APP_IMAGE): rode make setup."; exit 1; }
+	@mkdir -p runtime "$(HF_CACHE_DIR)"
+	sed -e "s|__REPO_DIR__|$(CURDIR)|g" -e "s|__HF_CACHE_DIR__|$(HF_CACHE_DIR)|g" \
+		k8s/kind-config.yaml > runtime/kind-config.yaml
+	kind get clusters 2>/dev/null | grep -qx $(KIND_CLUSTER) || \
+		kind create cluster --name $(KIND_CLUSTER) --config runtime/kind-config.yaml
+	kind load docker-image $(APP_IMAGE) --name $(KIND_CLUSTER)
+	$(KUBECTL) apply -f $(INGRESS_NGINX_MANIFEST)
+	$(KUBECTL) -n ingress-nginx wait --for=condition=available \
+		deployment/ingress-nginx-controller --timeout=300s
+	$(KUBECTL) apply -f k8s/namespace.yaml
+	$(KUBECTL) -n $(K8S_NS) create secret generic llm-keys --from-env-file=.env \
+		--dry-run=client -o yaml | $(KUBECTL) apply -f -
+	$(KUBECTL) apply -f k8s/qdrant.yaml
+	$(KUBECTL) -n $(K8S_NS) rollout status deployment/qdrant --timeout=180s
+	$(KUBECTL) -n $(K8S_NS) delete job index-v1 --ignore-not-found
+	$(KUBECTL) apply -f k8s/index-v1.yaml
+	$(KUBECTL) -n $(K8S_NS) wait --for=condition=complete job/index-v1 --timeout=300s
+	$(KUBECTL) apply -f k8s/rag-v1.yaml -f k8s/rag-v2.yaml -f k8s/ingress-canary.yaml
+	$(KUBECTL) -n $(K8S_NS) rollout status deployment/rag-v1 --timeout=900s
+	$(KUBECTL) -n $(K8S_NS) rollout status deployment/rag-v2 --timeout=900s
+	@echo ""
+	@echo "RAG no cluster:  curl -X POST http://localhost:8080/ask -H 'Content-Type: application/json' -d '{\"question\": \"O que é DVC?\"}'"
+	@echo "Canary:          make k8s-canary WEIGHT=30 && make k8s-demo"
+
+# Muda o peso do canary (0-100% para rag-v2) sem redeploy: make k8s-canary WEIGHT=30
+k8s-canary:
+	@case "$(WEIGHT)" in ''|*[!0-9]*) echo "Uso: make k8s-canary WEIGHT=<0-100>"; exit 1;; esac
+	@test "$(WEIGHT)" -le 100 || { echo "WEIGHT deve estar entre 0 e 100."; exit 1; }
+	$(KUBECTL) -n $(K8S_NS) annotate ingress rag-canary --overwrite \
+		nginx.ingress.kubernetes.io/canary-weight=$(WEIGHT)
+
+# 50 perguntas em http://localhost:8080/ask e a distribuição das variantes (custa 50 chamadas ao LLM)
+k8s-demo:
+	uv run python scripts/k8s_demo.py
+
+# Apaga o cluster inteiro (o cache do HF e os dados do host ficam).
+k8s-down:
+	kind delete cluster --name $(KIND_CLUSTER)
