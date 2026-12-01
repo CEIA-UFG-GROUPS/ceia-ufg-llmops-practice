@@ -1,0 +1,12 @@
+# Feast feature repo for per-chunk features (stage 02).
+# Relative paths resolve against this directory; runtime state lives in data/features/
+# (git-ignored) next to the offline parquet written by llmops_recap.features.store.
+project: llmops_recap
+provider: local
+registry: ../data/features/registry.db
+online_store:
+  type: sqlite
+  path: ../data/features/online_store.db
+offline_store:
+  type: file
+entity_key_serialization_version: 3

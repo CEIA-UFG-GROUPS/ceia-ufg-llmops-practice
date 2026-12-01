@@ -1,0 +1,368 @@
+# Core stack of the practice. CPU only: nothing here needs (or mentions) a GPU card;
+# all of that lives in compose.gpu.yaml.
+#
+#   make up        # infra -> minio-init + bootstrap (index + train) -> everything else
+#   make down      # stop (volumes are kept)
+#   make reset     # stop and delete every named volume
+#
+# Host ports (Global Constraints): gateway 8000, rag-v1 8101, rag-v2 8102, MLflow 5000,
+# Prefect 4200, Qdrant 6333, MinIO 9000/9001, MCP 8765, Open WebUI 3000.
+#
+# Secrets come from `.env` (env_file + interpolation). Do not paste the output of
+# `docker compose config` anywhere: it contains the API keys.
+
+name: llmops-recap
+
+x-app-build: &app-build
+  context: .
+  dockerfile: docker/app.Dockerfile
+  args:
+    TORCH_VARIANT: cpu
+    APP_UID: ${APP_UID:-1000}
+    APP_GID: ${APP_GID:-1000}
+
+# Settings for every service running the app image. The URLs point at the services
+# on the compose network; `.env` (optional) supplies the provider and the keys.
+x-app-env: &app-env
+  QDRANT_URL: http://qdrant:6333
+  MLFLOW_TRACKING_URI: http://mlflow:5000
+  PREFECT_API_URL: http://prefect:4200/api
+  # Only reachable when the GPU override runs the vllm service; without it,
+  # LLM_PROVIDER=vllm answers 503 with a clear message instead of a stack trace.
+  VLLM_BASE_URL: http://vllm:8000/v1
+  EMBEDDING_DEVICE: cpu
+  # Fail fast on a down MLflow instead of minutes of retries.
+  MLFLOW_HTTP_REQUEST_MAX_RETRIES: "2"
+  MLFLOW_HTTP_REQUEST_TIMEOUT: "30"
+
+# Host data versioned by DVC (read-only) + the Feast state shared through a volume.
+x-app-data: &app-data
+  - ./data/corpus:/app/data/corpus:ro
+  - ./data/index:/app/data/index:ro
+  - ./data/golden:/app/data/golden:ro
+  - feast-data:/app/data/features
+  # Hugging Face cache of the host. `make setup` MUST have downloaded BGE-M3 into it:
+  # the services that embed run with HF_HUB_OFFLINE=1 and never download at start.
+  - ${HF_CACHE_DIR:-~/.cache/huggingface}:/home/app/.cache/huggingface
+
+# Services that load BGE-M3 (rag-v1, rag-v2, mcp): model read from the mounted HF cache
+# only (no Hub calls, no surprise multi-GB download at class time) and warmed up before
+# the port opens, so the healthcheck turns green only when retrieval is ready.
+x-embedder-env: &embedder-env
+  HF_HUB_OFFLINE: "1"
+
+# /health of a Python service of the app image, on its PORT.
+x-app-healthcheck: &app-healthcheck
+  test:
+    - CMD
+    - python
+    - -c
+    - "import os, urllib.request; urllib.request.urlopen('http://127.0.0.1:' + os.environ['PORT'] + '/health', timeout=3)"
+  interval: 5s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+# Same check with room for loading BGE-M3 (~2 GB) on CPU, which can take minutes on a
+# laptop. Failures inside start_period do not count; the first success marks it healthy.
+x-embedder-healthcheck: &embedder-healthcheck
+  <<: *app-healthcheck
+  start_period: 240s
+
+x-app-env-file: &app-env-file
+  - path: .env
+    required: false
+
+services:
+  # ------------------------------------------------------------------ infra
+  qdrant:
+    image: qdrant/qdrant:v1.20.3
+    ports:
+      - "6333:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      # The image has no curl/wget; bash opens a TCP connection to the HTTP port.
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/6333"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mlflow:
+    image: ghcr.io/mlflow/mlflow:v3.18.0
+    command:
+      - mlflow
+      - server
+      - --host=0.0.0.0
+      - --port=5000
+      - --backend-store-uri=sqlite:////mlflow/mlflow.db
+      # Artifacts are proxied by the server (clients never touch the volume).
+      - --serve-artifacts
+      - --artifacts-destination=/mlflow/artifacts
+      - --default-artifact-root=mlflow-artifacts:/
+      # Host-header allowlist: the browser (localhost) and the other containers (mlflow).
+      - --allowed-hosts=localhost,localhost:*,127.0.0.1,127.0.0.1:*,mlflow,mlflow:*
+    ports:
+      - "5000:5000"
+    volumes:
+      - mlflow-data:/mlflow
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:5000/health', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  prefect:
+    image: prefecthq/prefect:3.9.6-python3.11
+    command: ["prefect", "server", "start", "--host", "0.0.0.0", "--port", "4200"]
+    environment:
+      PREFECT_SERVER_ANALYTICS_ENABLED: "false"
+      PREFECT_UI_API_URL: http://localhost:4200/api
+    ports:
+      - "4200:4200"
+    volumes:
+      - prefect-data:/root/.prefect
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:4200/api/health', timeout=3)"
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+    restart: unless-stopped
+
+  # MinIO (S3) for the `minio` DVC remote (`dvc push -r minio`). The official
+  # minio/minio images are no longer published; pgsty/minio is a community-maintained
+  # fork with the same CLI and S3 API.
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - minio-data:/data
+    restart: unless-stopped
+
+  # One-shot: creates the `dvc` bucket (idempotent), retrying while MinIO boots.
+  # Uses the app image (botocore comes with dvc[s3]); `make up` runs it.
+  minio-init:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    profiles: ["bootstrap"]
+    command:
+      - python
+      - -c
+      - |
+        import os, time
+        import botocore.session
+        s3 = botocore.session.get_session().create_client(
+            "s3", endpoint_url="http://minio:9000", region_name="us-east-1",
+            aws_access_key_id=os.environ["MINIO_ROOT_USER"],
+            aws_secret_access_key=os.environ["MINIO_ROOT_PASSWORD"])
+        for attempt in range(30):
+            try:
+                names = [b["Name"] for b in s3.list_buckets()["Buckets"]]
+                break
+            except Exception as exc:
+                print(f"MinIO not ready ({type(exc).__name__}), retrying...", flush=True)
+                time.sleep(2)
+        else:
+            raise SystemExit("MinIO did not answer at http://minio:9000")
+        if "dvc" not in names:
+            s3.create_bucket(Bucket="dvc")
+        print("Bucket 'dvc' ready at http://localhost:9000 (DVC remote 'minio').")
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-minioadmin}
+    depends_on:
+      minio:
+        condition: service_started
+
+  # One-shot: indexes corpus v1 in Qdrant (pre-computed embeddings, Feast features in
+  # the shared volume) and trains/registers the classifier + the current RAG prompts
+  # in MLflow. Flow runs show up in Prefect. `make up` runs it before the RAG services.
+  bootstrap:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    profiles: ["bootstrap"]
+    command:
+      - bash
+      - -c
+      - >-
+        python -m llmops_recap.pipelines.flows index --version v1 &&
+        python -m llmops_recap.pipelines.flows train
+    env_file: *app-env-file
+    environment:
+      <<: *app-env
+    volumes: *app-data
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+      prefect:
+        condition: service_healthy
+
+  # ------------------------------------------------------------------ app
+  rag-v1:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    command: ["python", "-m", "llmops_recap.rag.service"]
+    env_file: *app-env-file
+    environment:
+      <<: [*app-env, *embedder-env]
+      RAG_VARIANT: v1
+      PORT: "8101"
+    ports:
+      - "8101:8101"
+    volumes: *app-data
+    depends_on: &rag-depends
+      qdrant:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    healthcheck: *embedder-healthcheck
+    restart: unless-stopped
+
+  rag-v2:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    command: ["python", "-m", "llmops_recap.rag.service"]
+    env_file: *app-env-file
+    environment:
+      <<: [*app-env, *embedder-env]
+      RAG_VARIANT: v2
+      PORT: "8102"
+    ports:
+      - "8102:8102"
+    volumes: *app-data
+    depends_on: *rag-depends
+    healthcheck: *embedder-healthcheck
+    restart: unless-stopped
+
+  gateway:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    command: ["python", "-m", "llmops_recap.gateway.app"]
+    env_file: *app-env-file
+    environment:
+      <<: *app-env
+      PORT: "8000"
+      RAG_V1_URL: http://rag-v1:8101
+      RAG_V2_URL: http://rag-v2:8102
+      # Initial routing; empty -> GatewayConfig defaults (canary, 10% to v2, active v1).
+      GATEWAY_MODE: ${GATEWAY_MODE:-}
+      CANARY_WEIGHT: ${CANARY_WEIGHT:-}
+      ACTIVE_VARIANT: ${ACTIVE_VARIANT:-}
+      # Relative to /app: lands in ./runtime/logs on the host (stage 09 reads it).
+      GATEWAY_LOG_PATH: runtime/logs/requests.jsonl
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./runtime:/app/runtime
+    depends_on:
+      rag-v1:
+        condition: service_healthy
+      rag-v2:
+        condition: service_healthy
+    healthcheck: *app-healthcheck
+    restart: unless-stopped
+
+  # MCP server (FastMCP, streamable HTTP on :8765/mcp): tools over the RAG (via the
+  # gateway), Qdrant, MLflow and the gateway's admin API. Open WebUI connects to it below.
+  mcp:
+    image: llmops-recap-app:0.1.0
+    build: *app-build
+    command: ["python", "-m", "llmops_recap.mcp_server.server"]
+    env_file: *app-env-file
+    environment:
+      <<: [*app-env, *embedder-env]
+      PORT: "8765"
+      GATEWAY_URL: http://gateway:8000
+    ports:
+      - "8765:8765"
+    volumes: *app-data
+    depends_on:
+      gateway:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      mlflow:
+        condition: service_healthy
+    # The port only opens after BGE-M3 is loaded and warmed up.
+    healthcheck: *embedder-healthcheck
+    restart: unless-stopped
+
+  # ------------------------------------------------------------------ client
+  open-webui:
+    image: ghcr.io/open-webui/open-webui:v0.13.5
+    environment:
+      # Class setting: no login screen (only valid on a fresh data volume).
+      WEBUI_AUTH: "False"
+      WEBUI_NAME: LLMOps Recap
+      ENABLE_OLLAMA_API: "False"
+      ENABLE_OPENAI_API: "True"
+      # The env is the source of truth on every start (no stale config in the volume).
+      ENABLE_PERSISTENT_CONFIG: "False"
+      # Connections: the gateway (model `mlops-rag`), then the cloud providers of .env.
+      # A connection whose key is empty just shows no models.
+      OPENAI_API_BASE_URLS: "http://gateway:8000/v1;https://api.openai.com/v1;https://generativelanguage.googleapis.com/v1beta/openai"
+      OPENAI_API_KEYS: "gateway-no-key;${OPENAI_API_KEY:-};${GEMINI_API_KEY:-}"
+      # Background tasks (titles, tags, follow-ups, autocomplete) would also call the
+      # selected model, i.e. send extra questions through the gateway and its log.
+      ENABLE_TITLE_GENERATION: "False"
+      ENABLE_TAGS_GENERATION: "False"
+      ENABLE_FOLLOW_UP_GENERATION: "False"
+      ENABLE_AUTOCOMPLETE_GENERATION: "False"
+      # MCP tool server (native streamable HTTP support in v0.13.x, read from this env by
+      # open_webui/config.py). `info.id` names the tools in the chat (llmops_<tool>);
+      # the `user:*` read grant makes it usable by every user, not only admins.
+      TOOL_SERVER_CONNECTIONS: >-
+        [{"type": "mcp", "url": "http://mcp:8765/mcp", "path": "", "auth_type": "none",
+        "key": "", "config": {"enable": true, "access_grants": [{"principal_type": "user",
+        "principal_id": "*", "permission": "read"}]}, "info": {"id": "llmops",
+        "name": "LLMOps Recap", "description": "RAG, MLflow e gateway de deploy"}}]
+      ANONYMIZED_TELEMETRY: "false"
+      DO_NOT_TRACK: "true"
+    ports:
+      - "3000:8080"
+    volumes:
+      - open-webui-data:/app/backend/data
+    depends_on:
+      gateway:
+        condition: service_healthy
+      mcp:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl --silent --fail http://localhost:8080/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 60s
+    restart: unless-stopped
+
+volumes:
+  qdrant-data:
+  mlflow-data:
+  prefect-data:
+  minio-data:
+  feast-data:
+  open-webui-data:
+
+networks:
+  default:
+    name: llmops-recap

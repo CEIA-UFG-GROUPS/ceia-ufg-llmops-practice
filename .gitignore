@@ -1,0 +1,28 @@
+# Environment / secrets
+.env
+
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Runtime artifacts
+runtime/
+mlruns/
+
+# Claude Code local state / agent worktrees
+.claude/
+reports/metrics_*.json
+reports/shap_summary.png
+reports/drift.html
+
+# Feast runtime state (offline parquet, registry, SQLite online store)
+data/features/

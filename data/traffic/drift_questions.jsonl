@@ -1,0 +1,40 @@
+{"question": "Como declarar um provider da AWS no Terraform?"}
+{"question": "How do I manage remote state in Terraform?"}
+{"question": "O que faz o comando terraform plan?"}
+{"question": "How do Terraform modules work?"}
+{"question": "Como funciona a avaliação preguiçosa (lazy evaluation) no Apache Spark?"}
+{"question": "What is the difference between a DataFrame and an RDD in Spark?"}
+{"question": "Como particionar um DataFrame no PySpark antes de escrever em Parquet?"}
+{"question": "How do I tune the number of shuffle partitions in Spark SQL?"}
+{"question": "O que é uma chain no LangChain?"}
+{"question": "How do I build an agent with tools in LangChain?"}
+{"question": "Como usar memória de conversa no LangChain?"}
+{"question": "What is LangGraph and how does it relate to LangChain?"}
+{"question": "Como definir uma DAG no Apache Airflow?"}
+{"question": "How do Airflow sensors work?"}
+{"question": "O que é o XCom no Airflow?"}
+{"question": "How do I backfill a DAG in Airflow?"}
+{"question": "O que é um tópico no Apache Kafka?"}
+{"question": "How do consumer groups work in Kafka?"}
+{"question": "Como funciona a retenção de mensagens no Kafka?"}
+{"question": "What does exactly-once semantics mean in Kafka?"}
+{"question": "O que é um model no dbt?"}
+{"question": "How do I write tests in dbt?"}
+{"question": "Como funcionam os modelos incrementais no dbt?"}
+{"question": "What are dbt seeds and snapshots?"}
+{"question": "Como criar uma tabela particionada no BigQuery?"}
+{"question": "How do I create a Snowflake virtual warehouse?"}
+{"question": "O que é o Delta Lake e como funciona o time travel?"}
+{"question": "How do I run a query in Trino across two catalogs?"}
+{"question": "Como configurar um bucket do S3 com versionamento usando o Ansible?"}
+{"question": "How do I write a Helm chart from scratch?"}
+{"question": "O que é o Ray e como distribuir um treino com Ray Train?"}
+{"question": "How do I create a vector index in Pinecone?"}
+{"question": "Como usar o LlamaIndex para indexar PDFs?"}
+{"question": "What is Apache Flink's watermark mechanism?"}
+{"question": "Como configurar alertas no Grafana a partir de métricas do Prometheus?"}
+{"question": "How do I write a PromQL query for the 95th percentile latency?"}
+{"question": "O que é o Databricks Unity Catalog?"}
+{"question": "How do I schedule a job with Dagster assets?"}
+{"question": "Como criar um pipeline no Kubeflow Pipelines?"}
+{"question": "What is the difference between Pulumi and Terraform?"}

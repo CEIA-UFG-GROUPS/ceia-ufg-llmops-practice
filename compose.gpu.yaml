@@ -1,0 +1,97 @@
+# GPU override (NVIDIA, e.g. RTX 4090). Use together with compose.yaml:
+#
+#   make up-gpu    # = docker compose -f compose.yaml -f compose.gpu.yaml ...
+#
+# Adds the vLLM server (Qwen2.5-7B-Instruct-AWQ, OpenAI-compatible, host port 8001) and
+# runs the BGE-M3 embeddings of rag-v1/rag-v2 on CUDA (image built with TORCH_VARIANT=cuda).
+# Requires the NVIDIA driver + NVIDIA Container Toolkit on the host (no sudo at run time).
+#
+# The vLLM image is the CUDA 12.9 build (driver >= 575). With a driver >= 580 the plain
+# v0.32.0 / newer tags (CUDA 13) also work.
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+
+x-app-build-cuda: &app-build-cuda
+  context: .
+  dockerfile: docker/app.Dockerfile
+  args:
+    TORCH_VARIANT: cuda
+    APP_UID: ${APP_UID:-1000}
+    APP_GID: ${APP_GID:-1000}
+
+services:
+  vllm:
+    image: vllm/vllm-openai:v0.32.0-cu129
+    # The image entrypoint is `vllm serve`; these are its arguments.
+    command:
+      - Qwen/Qwen2.5-7B-Instruct-AWQ
+      - --host=0.0.0.0
+      - --port=8000
+      - --gpu-memory-utilization=0.6
+      - --max-model-len=8192
+      - --enable-auto-tool-choice
+      - --tool-call-parser=hermes
+    environment:
+      # Optional: only needed for gated models or to avoid anonymous rate limits.
+      HF_TOKEN: ${HF_TOKEN:-}
+    ports:
+      - "8001:8000"
+    volumes:
+      # Own volume: vLLM runs as root and must not write into the host HF cache.
+      - vllm-hf-cache:/root/.cache/huggingface
+    ipc: host
+    deploy: *gpu
+    healthcheck:
+      test:
+        - CMD
+        - python3
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 40
+      # First start downloads ~5.5 GB of weights.
+      start_period: 900s
+    restart: unless-stopped
+
+  rag-v1:
+    image: llmops-recap-app:0.1.0-cuda
+    build: *app-build-cuda
+    environment:
+      EMBEDDING_DEVICE: cuda
+      VLLM_BASE_URL: http://vllm:8000/v1
+    deploy: *gpu
+
+  rag-v2:
+    image: llmops-recap-app:0.1.0-cuda
+    build: *app-build-cuda
+    environment:
+      EMBEDDING_DEVICE: cuda
+      VLLM_BASE_URL: http://vllm:8000/v1
+      # Lets v2 run on the local model while v1 stays on the cloud provider:
+      # RAG_V2_LLM_PROVIDER=vllm make up-gpu
+      LLM_PROVIDER: ${RAG_V2_LLM_PROVIDER:-${LLM_PROVIDER:-openai}}
+    deploy: *gpu
+
+  gateway:
+    environment:
+      VLLM_BASE_URL: http://vllm:8000/v1
+
+  bootstrap:
+    environment:
+      VLLM_BASE_URL: http://vllm:8000/v1
+
+  open-webui:
+    environment:
+      # Same connections as compose.yaml plus the local vLLM.
+      OPENAI_API_BASE_URLS: "http://gateway:8000/v1;https://api.openai.com/v1;https://generativelanguage.googleapis.com/v1beta/openai;http://vllm:8000/v1"
+      OPENAI_API_KEYS: "gateway-no-key;${OPENAI_API_KEY:-};${GEMINI_API_KEY:-};vllm-no-key"
+
+volumes:
+  vllm-hf-cache:

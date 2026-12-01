@@ -1,0 +1,113 @@
+# RAG variant v2 (same image and command as the rag-v2 service of compose.yaml).
+#
+# - Image loaded into the node by `kind load docker-image` (never pulled).
+# - BGE-M3 comes from the host HF cache (kind extraMount -> hostPath) with
+#   HF_HUB_OFFLINE=1: no download in the cluster.
+# - No MLflow in the cluster: MLFLOW_TRACKING_URI points at a closed local port, so the
+#   service fails fast and degrades to no topic filter + the local prompt (rag.prompts).
+# - Keys come from the `llm-keys` Secret (created from .env by `make k8s-up`); `env`
+#   below takes precedence over the same names coming from it.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rag-v2
+  namespace: llmops-recap
+  labels:
+    app: rag
+    variant: v2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rag
+      variant: v2
+  template:
+    metadata:
+      labels:
+        app: rag
+        variant: v2
+    spec:
+      containers:
+        - name: rag
+          image: llmops-recap-app:0.1.0
+          imagePullPolicy: IfNotPresent
+          command: ["python", "-m", "llmops_recap.rag.service"]
+          ports:
+            - name: http
+              containerPort: 8102
+          envFrom:
+            - secretRef:
+                name: llm-keys
+          env:
+            - name: RAG_VARIANT
+              value: v2
+            - name: PORT
+              value: "8102"
+            - name: QDRANT_URL
+              value: http://qdrant:6333
+            - name: MLFLOW_TRACKING_URI
+              value: http://127.0.0.1:5000
+            - name: EMBEDDING_DEVICE
+              value: cpu
+            - name: HF_HUB_OFFLINE
+              value: "1"
+          # Loading + warming up BGE-M3 (~2 GB) on CPU takes minutes on a laptop and the
+          # port only opens after it. The startup probe allows up to ~10 min; liveness and
+          # readiness only start counting after it succeeds.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 250m
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: hf-cache
+              mountPath: /home/app/.cache/huggingface
+      volumes:
+        # Host HF cache, mounted into the kind node at /mnt/llmops/hf-cache (kind-config.yaml).
+        - name: hf-cache
+          hostPath:
+            path: /mnt/llmops/hf-cache
+            type: Directory
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rag-v2
+  namespace: llmops-recap
+  labels:
+    app: rag
+    variant: v2
+spec:
+  selector:
+    app: rag
+    variant: v2
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
