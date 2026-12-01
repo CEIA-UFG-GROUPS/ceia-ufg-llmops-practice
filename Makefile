@@ -1,4 +1,4 @@
-.PHONY: setup doctor up up-gpu down reset ps urls test lint 	etapa-00 etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-07 etapa-08 etapa-09 etapa-11
+.PHONY: setup doctor up up-gpu down reset ps urls test lint 	etapa-00 etapa-01 etapa-02 etapa-03 etapa-04 etapa-05 etapa-06 etapa-07 etapa-08 etapa-09 etapa-10 etapa-11
 
 PREFECT_UI := http://localhost:4200
 MLFLOW_UI := http://localhost:5000
@@ -130,6 +130,11 @@ etapa-08:
 # Assume a stack no ar (`make up`): gateway em :8000 gravando o log em runtime/logs/.
 etapa-09:
 	uv run python scripts/etapa_09.py
+
+# Etapa 10: CI/CD para ML -- fluxo fork -> PR -> GitHub Actions -> comentário do CML.
+# Gera localmente o relatório do CML (reports/metrics_v*.json x baseline; ver etapa-04).
+etapa-10:
+	uv run python scripts/etapa_10.py
 
 # Etapa 11: grand finale -- servidor MCP (tools sobre RAG, MLflow e gateway) + Open WebUI.
 # Assume a stack no ar (`make up`): serviço mcp em :8765/mcp e Open WebUI em :3000.

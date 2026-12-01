@@ -9,6 +9,7 @@ from llmops_recap.evaluation.evaluate import (
     has_judge,
     hit_at_k,
     is_refusal,
+    retrieval_only_answer_fn,
     run_evaluation,
 )
 from llmops_recap.evaluation.judge import JudgeScore, judge_answer
@@ -223,6 +224,42 @@ def test_is_refusal_detects_pt_and_en_phrases(answer):
 )
 def test_is_refusal_ignores_regular_answers(answer):
     assert not is_refusal(answer)
+
+
+def test_retrieval_only_answers_count_for_hit_at_k_only(
+    tmp_mlflow, answer_fn_with_oos, golden_with_oos, tmp_path
+):
+    """No LLM (fork without secrets): answer=None -> hit@k only, no refusal metric."""
+
+    def retrieval_only(question: str) -> dict:
+        return {**answer_fn_with_oos(question), "answer": None}
+
+    r = run_evaluation(
+        "v1",
+        answer_fn=retrieval_only,
+        settings=Settings(openai_api_key=None),
+        golden_path=golden_with_oos,
+        reports_dir=tmp_path / "reports",
+    )
+    assert r == EvalResult("v1", 4, 0.5, None, None, True, None)
+    saved = json.loads((tmp_path / "reports" / "metrics_v1.json").read_text(encoding="utf-8"))
+    assert saved["provider"] == "openai" and saved["model"] == "gpt-4.1-mini"
+    assert saved["refusal_accuracy"] is None and saved["judge_skipped"] is True
+
+
+def test_retrieval_only_answer_fn_never_calls_the_llm():
+    class FakePipeline:
+        def classify(self, question):
+            return "dvc", 0.9
+
+        def retrieve(self, question, topic, proba):
+            return [{"source": f"{topic}/{question}.md", "text": "t"}]
+
+        def answer(self, question):  # pragma: no cover - must not be called
+            raise AssertionError("LLM called")
+
+    out = retrieval_only_answer_fn(FakePipeline())("q")
+    assert out == {"answer": None, "hits": [{"source": "dvc/q.md", "text": "t"}]}
 
 
 def test_has_judge_depends_on_provider_key():

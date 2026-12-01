@@ -18,9 +18,14 @@ cannot answer, with `expected_sources: []`. The assistant should refuse them.
   is not running is reported and the judge skipped). Without a judge, as in CI
   on forks without secrets, only hit@k and the heuristic refusal_accuracy are
   computed and `judge_skipped` is True.
+- retrieval-only: an `answer_fn` may return `answer=None` (no LLM call, see
+  `retrieval_only_answer_fn`). Such items count for hit@k only; with no answers
+  at all refusal_accuracy is None. The CLI does this automatically when the
+  provider has no credentials (CI on a fork without secrets).
 
-Results go to `reports/metrics_{variant}.json` and to a run in the MLflow
-experiment `rag-eval` (params `variant`, `provider`, `model`, `prompt_sha`).
+Results go to `reports/metrics_{variant}.json` (also with `provider` and `model`)
+and to a run in the MLflow experiment `rag-eval` (params `variant`, `provider`,
+`model`, `prompt_sha`).
 
 CLI (builds the RagPipeline; `--qdrant memory` needs no Docker):
   python -m llmops_recap.evaluation.evaluate --variant v1 [--qdrant memory] [--mlflow-uri URI]
@@ -168,6 +173,8 @@ def run_evaluation(
         if not out_of_scope:
             n_in_scope += 1
             hits_ok += hit_at_k(hits, item["expected_sources"], k)
+        if answer is None:  # retrieval-only: nothing to judge or to check for refusal
+            continue
         score = None
         if judge_on:
             context = "\n\n".join(_get(h, "text") for h in hits[:k])
@@ -202,7 +209,13 @@ def run_evaluation(
     if eval_result.judge_skipped:
         logger.info("judge skipped: no credentials for provider '%s'", settings.llm_provider)
 
-    report = {**asdict(eval_result), "k": k, "n_out_of_scope": len(refusals)}
+    report = {
+        **asdict(eval_result),
+        "k": k,
+        "n_out_of_scope": len(refusals),
+        "provider": settings.llm_provider,
+        "model": settings.resolved_model,
+    }
     reports_dir = Path(reports_dir)
     reports_dir.mkdir(parents=True, exist_ok=True)
     report_path = reports_dir / f"metrics_{variant}.json"
@@ -237,6 +250,16 @@ def run_evaluation(
         mlflow.log_metrics(metrics)
         mlflow.log_artifact(str(report_path))
     return eval_result
+
+
+def retrieval_only_answer_fn(pipeline: Any) -> Callable[[str], dict]:
+    """`answer_fn` that classifies and retrieves but never calls the LLM (`answer=None`)."""
+
+    def answer(question: str) -> dict:
+        topic, proba = pipeline.classify(question)
+        return {"answer": None, "hits": pipeline.retrieve(question, topic, proba)}
+
+    return answer
 
 
 def build_eval_pipeline(
@@ -295,9 +318,16 @@ def main(argv: list[str] | None = None) -> None:
     settings = Settings().model_copy(update=update)
 
     pipeline = build_eval_pipeline(settings, qdrant=args.qdrant, embeddings_path=args.embeddings)
+    answer_fn = pipeline.answer
+    if args.use_judge is not True and not has_judge(settings):
+        logger.warning(
+            "No credentials for provider '%s': retrieval-only evaluation (hit@k), no LLM calls",
+            settings.llm_provider,
+        )
+        answer_fn = retrieval_only_answer_fn(pipeline)
     result = run_evaluation(
         args.variant,
-        answer_fn=pipeline.answer,
+        answer_fn=answer_fn,
         settings=settings,
         golden_path=args.golden,
         k=args.k,

@@ -1,0 +1,159 @@
+# CI for ML: unit tests + RAG evaluation of every PR, compared with the committed
+# baseline (reports/baseline_metrics.json) and published as a PR comment with CML.
+#
+# Secrets (optional): OPENAI_API_KEY or GEMINI_API_KEY. Without them (e.g. a fork that
+# did not configure them) the evaluation is retrieval-only (hit@k), the report says
+# "Judge pulado" and the job still passes.
+#
+# The eval job loads the pre-computed embeddings into an in-memory Qdrant
+# (`--qdrant memory`) and logs to a local SQLite MLflow store: no service containers.
+
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+# A new push to the same PR cancels the run still in progress.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.10.3"
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Lint
+        run: uv run ruff check .
+
+      - name: Unit tests
+        run: uv run pytest -m "not integration" -q
+
+  eval:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+    env:
+      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      EMBEDDING_MODEL: BAAI/bge-m3
+      EMBEDDING_DEVICE: cpu
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - name: Check DVC remote
+        id: dvc
+        run: |
+          if grep -q CHANGE_ME .dvc/config; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Skip evaluation (DVC remote not configured)
+        if: steps.dvc.outputs.configured != 'true'
+        run: |
+          echo "::notice::DVC remote 'public' is still a placeholder; evaluation skipped."
+          {
+            echo "## ⏭️ Avaliação do RAG pulada"
+            echo ""
+            echo "O remote DVC \`public\` em \`.dvc/config\` ainda aponta para o placeholder"
+            echo "(\`CHANGE_ME\`), então o CI não tem como baixar o índice e o golden set."
+            echo ""
+            echo "Para habilitar: publique o store com \`scripts/publish_dvc_store.sh\`,"
+            echo "rode \`uv run dvc remote modify public url <URL do store>\`"
+            echo "e faça commit de \`.dvc/config\`."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: astral-sh/setup-uv@v10.4.0
+        if: steps.dvc.outputs.configured == 'true'
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+
+      - name: Install dependencies
+        if: steps.dvc.outputs.configured == 'true'
+        run: uv sync --frozen
+
+      - name: Pull data (index, golden set, chunks)
+        if: steps.dvc.outputs.configured == 'true'
+        run: >-
+          uv run dvc pull -r public
+          data/index/embeddings.parquet.dvc
+          data/golden/golden_set.jsonl.dvc
+          data/corpus/chunks.parquet.dvc
+
+      - name: Cache Hugging Face models
+        if: steps.dvc.outputs.configured == 'true'
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ runner.os }}-${{ env.EMBEDDING_MODEL }}
+
+      - name: Pick LLM provider from the available secrets
+        if: steps.dvc.outputs.configured == 'true'
+        run: |
+          if [ -n "$OPENAI_API_KEY" ]; then provider=openai
+          elif [ -n "$GEMINI_API_KEY" ]; then provider=gemini
+          else
+            provider=openai
+            echo "::notice::No API key secret: retrieval-only evaluation, judge skipped."
+          fi
+          echo "LLM_PROVIDER=$provider" >> "$GITHUB_ENV"
+
+      - name: Evaluate v1 and v2
+        if: steps.dvc.outputs.configured == 'true'
+        run: |
+          mkdir -p runtime reports
+          for variant in v1 v2; do
+            uv run python -m llmops_recap.evaluation.evaluate --variant "$variant" \
+              --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
+          done
+
+      - name: Render report
+        if: steps.dvc.outputs.configured == 'true'
+        run: |
+          uv run python scripts/cml_report.py --baseline reports/baseline_metrics.json \
+            --current reports/metrics_v1.json --current reports/metrics_v2.json > report.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: iterative/setup-cml@v2.1.0
+        # Comments only on PRs from this same repository: on PRs from a fork to the
+        # upstream the token is read-only, and the job summary still has the report.
+        if: >-
+          steps.dvc.outputs.configured == 'true' && github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+        with:
+          version: "0.20.6"
+          vega: false
+
+      - name: Comment on the PR with CML
+        if: >-
+          steps.dvc.outputs.configured == 'true' && github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          REPO_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: cml comment create --publish report.md
