@@ -100,7 +100,9 @@ Com OpenAI (a chave sai do `.env` para a variável do terminal, sem aparecer na 
 
 ```bash
 export OPENAI_API_KEY=$(grep '^OPENAI_API_KEY=' .env | cut -d= -f2-)
-curl -s https://api.openai.com/v1/chat/completions -H "Content-Type: application/json" \n  -H "Authorization: Bearer $OPENAI_API_KEY" \n  -d '{"model": "gpt-4.1-mini", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}], "max_tokens": 80}'
+curl -s https://api.openai.com/v1/chat/completions -H "Content-Type: application/json" \
+  -H "Authorization: Bearer $OPENAI_API_KEY" \
+  -d '{"model": "gpt-4.1-mini", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}], "max_tokens": 80}'
 ```
 
 Com Gemini (endpoint compatível com a OpenAI, o mesmo que o projeto usa em
@@ -108,7 +110,9 @@ Com Gemini (endpoint compatível com a OpenAI, o mesmo que o projeto usa em
 
 ```bash
 export GEMINI_API_KEY=$(grep '^GEMINI_API_KEY=' .env | cut -d= -f2-)
-curl -s https://generativelanguage.googleapis.com/v1beta/openai/chat/completions \n  -H "Content-Type: application/json" -H "Authorization: Bearer $GEMINI_API_KEY" \n  -d '{"model": "gemini-2.5-flash", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}]}'
+curl -s https://generativelanguage.googleapis.com/v1beta/openai/chat/completions \
+  -H "Content-Type: application/json" -H "Authorization: Bearer $GEMINI_API_KEY" \
+  -d '{"model": "gemini-2.5-flash", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}]}'
 ```
 
 Observe: o mesmo formato `chat.completion` do vLLM (`choices[0].message.content` e
