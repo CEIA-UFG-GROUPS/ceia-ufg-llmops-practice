@@ -8,9 +8,15 @@ A ideia é o formato "teoria junto da prática": rode os comandos, e explique o 
 Da etapa 01 em diante, o condutor **digita ou cola os comandos da seção "Comandos (na mão)"**
 da página de cada etapa: são as ferramentas de verdade (`dvc`, `feast`, `curl` na API do
 MLflow, do vLLM e do gateway...), não um script que esconde tudo. A infraestrutura
-(`make up`, `make ps`, `make down`) continua no `make`. Cada etapa ainda tem um `make etapa-NN`,
+(`make up-gpu`, `make ps`, `make down`) continua no `make`. Cada etapa ainda tem um `make etapa-NN`,
 que roda a etapa inteira de uma vez: é o **atalho de quem se perdeu** (aluno que errou um
 comando roda o atalho e acompanha a partir dali).
+
+O caminho **padrão** da aula é a máquina com **RTX 4090**: `make up-gpu`, `.env` com
+`LLM_PROVIDER=vllm` (o padrão do `.env.example`) e o Qwen2.5-7B-Instruct-AWQ local
+respondendo tudo, sem chave. A **alternativa** é o notebook sem GPU: `make up` e
+`LLM_PROVIDER=openai` ou `gemini` com chave. As páginas das etapas trazem os dois caminhos
+em blocos separados, o padrão primeiro.
 
 ## Papéis
 
@@ -72,8 +78,15 @@ digitar.
       (`scripts/publish_dvc_store.sh`, ver "Para mantenedores" no [README](README.md)) e
       conferir `uv run dvc pull -r public` num clone limpo.
 - [ ] Fazer o ensaio completo (checklist abaixo) numa máquina com 4090 e num notebook sem GPU.
-- [ ] Mandar para a turma: "clone o repo, `cp .env.example .env`, preencha a chave,
-      `make setup` e `make doctor`; traga o doctor verde".
+- [ ] Mandar para a turma: "clone o repo e rode os comandos abaixo; traga o doctor verde.
+      Na máquina com GPU o `.env` padrão já serve; sem GPU, troque o `LLM_PROVIDER` e
+      preencha a chave (blocos `dotenv` do README)":
+
+      ```bash
+      cp .env.example .env
+      make setup
+      make doctor
+      ```
 - [ ] Preparar no GitHub um fork com um PR já aberto mudando o prompt v2, com o comentário
       do CML visível (para a etapa 10).
 
@@ -84,21 +97,132 @@ digitar.
       para o plano B).
 - [ ] Abas abertas: MLflow (5000), Prefect (4200), Qdrant (6333/dashboard), gateway
       (8000/docs), Open WebUI (3000), o PR do fork no GitHub.
-- [ ] Alunos: `make up` (ou `make up-gpu`) e `make etapa-00`. O primeiro start em CPU pode
-      levar alguns minutos parado em "Waiting" (BGE-M3 carregando): é normal.
-- [ ] Ter uma segunda chave (Gemini) à mão para o plano B do provider.
+- [ ] Alunos com GPU (padrão, RTX 4090):
+
+      ```bash
+      make up-gpu
+      make etapa-00
+      ```
+
+      Alunos sem GPU (alternativa), com o `.env` já na nuvem:
+
+      ```bash
+      make up
+      make etapa-00
+      ```
+
+      O primeiro `make up-gpu` baixa ~5,5 GB do Qwen (até 15 min); o primeiro start em CPU
+      pode levar alguns minutos parado em "Waiting" (BGE-M3 carregando): é normal.
+- [ ] Ter chaves de nuvem (OpenAI e Gemini) à mão para o plano B do provider: se o vLLM de
+      uma máquina não subir, ela passa para a alternativa.
 
 ## Plano B geral
 
 | Problema | O que fazer |
 |---|---|
-| API caiu, chave inválida, sem cota (RAG responde 503 nomeando o provider) | Trocar o provider no `.env` (`LLM_PROVIDER=gemini` e `GEMINI_API_KEY`) e recriar só o RAG: `docker compose up -d rag-v1 rag-v2` (com GPU, `docker compose -f compose.yaml -f compose.gpu.yaml up -d rag-v1 rag-v2`). Em CPU leva alguns minutos (BGE-M3): o aluno assiste a tela enquanto isso. Scripts no host (etapa 04) leem o `.env` na hora. |
-| Sem GPU | `make up` + provider de nuvem. Etapa 07: assistir. |
-| Serviço não sobe | `make ps` para ver qual; `docker compose logs <serviço>` para o motivo. Porta ocupada: `make doctor` mostra qual. Último recurso: `make reset && make up` (apaga volumes, refaz o bootstrap). |
-| Gateway inacessível nas etapas 08/09 | `make ps`: gateway depende de `rag-v1` e `rag-v2` saudáveis. Se um RAG caiu, `docker compose logs rag-v1`. |
-| MLflow fora (etapas 03–05) | `docker compose restart mlflow`; o RAG continua respondendo com o prompt local enquanto isso. |
-| Aluno sem chave nenhuma | Acompanha pela tela do condutor; as etapas 01, 02, 03, 05, 06, 10 (passo 1) e 11 (passo 1) rodam sem LLM. |
+| vLLM não sobe ou não responde (RAG responde 503 nomeando o provider `vllm`) | Ver o estado e o log do `vllm` ([B1](#b1-vllm-ou-provider-falhou)). Primeiro start: esperar o download (~5,5 GB). Se não resolver, passar a máquina para a alternativa de nuvem e recriar o RAG ([B1](#b1-vllm-ou-provider-falhou)). |
+| API externa caiu, chave inválida, sem cota | Trocar de provider no `.env` e recriar só o RAG ([B1](#b1-vllm-ou-provider-falhou)). Em CPU leva alguns minutos (BGE-M3): o aluno assiste a tela enquanto isso. Scripts no host (etapa 04) leem o `.env` na hora. |
+| Sem GPU | Alternativa: `make up` + provider de nuvem ([B2](#b2-sem-gpu)). Etapa 07: assistir. |
+| Serviço não sobe | `make ps` e o log do serviço; porta ocupada: `make doctor` mostra qual. Último recurso: reset e subir de novo, que apaga volumes e refaz o bootstrap ([B3](#b3-serviço-não-sobe)). |
+| Gateway inacessível nas etapas 08/09 | `make ps`: gateway depende de `rag-v1` e `rag-v2` saudáveis. Se um RAG caiu, ver o log dele ([B3](#b3-serviço-não-sobe)). |
+| MLflow fora (etapas 03–05) | Reiniciar o `mlflow` ([B4](#b4-mlflow-fora)); o RAG continua respondendo com o prompt local enquanto isso. |
+| Aluno sem GPU e sem chave | Acompanha pela tela do condutor; as etapas 01, 02, 03, 05, 06, 10 (passo 1) e 11 (passo 1) rodam sem LLM. Com GPU, ninguém precisa de chave. |
 | Aluno errou ou pulou um comando | Rode o atalho `make etapa-NN` daquela etapa e acompanhe a partir da próxima. |
+
+A tabela resume; os comandos para copiar estão abaixo. Use sempre o mesmo conjunto de `-f`
+com que a stack subiu: recriar um RAG só com `compose.yaml` numa máquina com GPU o põe de
+volta em CPU.
+
+### B1. vLLM ou provider falhou
+
+Com GPU (padrão, RTX 4090), veja o estado e o log do vLLM:
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml ps vllm
+docker compose -f compose.yaml -f compose.gpu.yaml logs --tail 50 vllm
+```
+
+Para trocar de provider, edite o `.env`. Volta ao padrão (vLLM local):
+
+```dotenv
+LLM_PROVIDER=vllm
+```
+
+Ou passa para a nuvem (alternativa), com OpenAI ou com Gemini:
+
+```dotenv
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sua-chave-openai
+```
+
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=sua-chave-gemini
+```
+
+Depois recrie só o RAG. Máquina com GPU (padrão):
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml up -d rag-v1 rag-v2
+```
+
+Máquina sem GPU (alternativa):
+
+```bash
+docker compose -f compose.yaml up -d rag-v1 rag-v2
+```
+
+### B2. Sem GPU
+
+`.env` com um provider de nuvem (blocos `dotenv` do B1) e a stack em CPU:
+
+```bash
+make up
+```
+
+### B3. Serviço não sobe
+
+Com GPU (padrão):
+
+```bash
+make ps
+docker compose -f compose.yaml -f compose.gpu.yaml logs rag-v1
+make doctor
+```
+
+Sem GPU (alternativa):
+
+```bash
+make ps
+docker compose -f compose.yaml logs rag-v1
+make doctor
+```
+
+Último recurso (apaga os volumes e refaz o bootstrap). Com GPU (padrão):
+
+```bash
+make reset && make up-gpu
+```
+
+Sem GPU (alternativa):
+
+```bash
+make reset && make up
+```
+
+### B4. MLflow fora
+
+Com GPU (padrão):
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml restart mlflow
+```
+
+Sem GPU (alternativa):
+
+```bash
+docker compose -f compose.yaml restart mlflow
+```
 
 ---
 
@@ -106,12 +230,12 @@ digitar.
 
 **Fala-chave:** "Hoje a gente não escreve código: vamos operar um sistema inteiro, um
 assistente que responde perguntas sobre a documentação das ferramentas que estudamos. Cada
-etapa liga uma peça desse sistema a um tema do grupo. E o LLM é trocável: OpenAI, Gemini
-ou um modelo local, mudando uma variável."
+etapa liga uma peça desse sistema a um tema do grupo. E o LLM é trocável: aqui ele roda
+local, na 4090, mas pode ser OpenAI ou Gemini mudando uma variável."
 
-**Comando:** `make etapa-00`
+**Comando:** `make etapa-00` (com a stack do `make up-gpu`; sem GPU, do `make up`).
 
-**Na tela:** o doctor verde; a tabela de serviços `healthy`; o diagrama do
+**Na tela:** o doctor verde (com `LLM provider 'vllm'` respondendo na 4090); a tabela de serviços `healthy`; o diagrama do
 [README](README.md#arquitetura); o Qdrant dashboard com a coleção `mlops_docs` (251 pontos).
 
 **Plano B:** aluno com ❌ no doctor → monitor de apoio. Serviço não `healthy` → `make ps` e
@@ -169,7 +293,8 @@ Sem o `export`, os runs não aparecem na UI do Prefect (erro mais provável da e
 **Na tela:** Prefect (http://localhost:4200) → o run `indexacao-v1` e o grafo das tasks; o
 run do treino; no MLflow, o experimento `topic-classifier` com o run novo.
 
-**Plano B:** Prefect fora → `docker compose restart prefect` e mostrar a UI do condutor.
+**Plano B:** Prefect fora → reiniciar o `prefect` (como o `mlflow` no
+[B4](#b4-mlflow-fora), trocando o nome do serviço) e mostrar a UI do condutor.
 Aluno perdido → `make etapa-03` (já exporta o `PREFECT_API_URL`).
 
 **Checkpoint:** fim previsto 0:26. Ao terminar, **já dispare** a avaliação da v1 (passo 2 da
@@ -185,10 +310,14 @@ nenhuma, mas a v2 perde relevância quando a resposta exige juntar duas docs."
 **Comandos:** [04](docs/etapas/04-tracking-avaliacao-mlflow.md#comandos-na-mão):
 `uv run python -m llmops_recap.pipelines.flows evaluate --variant v1` e depois `--variant v2`
 (~190 chamadas ao LLM no total; alguns minutos), no terminal que já tem o `PREFECT_API_URL`.
+A página traz os dois caminhos: com GPU (padrão), `LLM_PROVIDER=vllm` na frente do comando,
+e respostas e juiz saem do Qwen local; sem GPU, `LLM_PROVIDER=openai` (ou `gemini`). Diga em
+voz alta qual LLM está julgando: o juiz é sempre o mesmo provider das respostas.
 
 **Na tela:** MLflow → `rag-eval` → selecionar `eval-v1` e `eval-v2` → **Compare**:
 `prompt_sha` diferente, `refusal_accuracy` 0 × 1, `relevance` 5,0 × 4,72 (valores do
-baseline; os da hora podem variar um pouco).
+baseline, gerado com `gpt-4.1-mini`; com o Qwen os da hora podem variar mais, e o param
+`provider` mostra quem respondeu).
 
 **Plano B:** demorando → mostrar o Compare pré-rodado na máquina do condutor e seguir; o
 aluno deixa o comando terminando. API caiu → plano B do provider (o comando lê o `.env`
@@ -243,14 +372,16 @@ OpenAI, inclusive tool calling. Trocar para o modelo local é mudar uma variáve
 
 **Comandos:** [07](docs/etapas/07-serving-vllm.md#comandos-na-mão), só na 4090:
 `nvidia-smi`, `curl -s http://localhost:8001/v1/models`, o `curl` de chat completion e
-`uv run python scripts/etapa_07.py` (tool calling). Os alunos sem GPU assistem.
+`uv run python scripts/etapa_07.py` (tool calling). Os alunos sem GPU assistem e, se
+quiserem, rodam a alternativa da página: o mesmo `curl` de chat completion na API da OpenAI
+ou do Gemini, para ver o formato idêntico.
 
 **Na tela:** `nvidia-smi` com ~60% da VRAM; `/v1/models` com o Qwen; a resposta do `curl`
 com o bloco `usage`; o modelo pedindo `set_gateway_config` com `canary_weight` 30. Avise:
 "na etapa 11 isso vira tool MCP".
 
-**Plano B:** vLLM não respondeu → `make ps` (o `vllm` precisa estar `healthy`; o primeiro
-start baixa ~5,5 GB). Se não der, mostrar o `compose.gpu.yaml` e explicar as flags.
+**Plano B:** vLLM não respondeu → `make ps` e o log do `vllm` ([B1](#b1-vllm-ou-provider-falhou);
+o `vllm` precisa estar `healthy`, e o primeiro start baixa ~5,5 GB). Se não der, mostrar o `compose.gpu.yaml` e explicar as flags.
 Apertado de tempo → pule o `curl` de chat (passo 3) e vá direto ao tool calling.
 
 **Checkpoint:** fim previsto 0:48. Se passou de 0:52, etapa 09 com `--n 20` nos envios de tráfego.
@@ -332,7 +463,8 @@ chamar as tools, e a validação do gateway continua valendo."
 (http://localhost:3000) e, no fim, `curl -s localhost:8000/admin/config`.
 
 **Na tela:** a lista das 6 tools; a resposta do `mlops-rag` em formato OpenAI; no Open WebUI, um modelo **do provider** (não o
-`mlops-rag`), o servidor "LLMOps Recap" ativado, Function Calling em **Native**, o prompt
+`mlops-rag`: na 4090, `Qwen/Qwen2.5-7B-Instruct-AWQ`; sem GPU, `gpt-4.1-mini` ou
+`gemini-2.5-flash`), o servidor "LLMOps Recap" ativado, Function Calling em **Native**, o prompt
 "Coloque 50% de canary e me diga qual a versão champion do classificador"; depois
 `curl localhost:8000/admin/config` e o pedido de "150% de canary" falhando.
 
@@ -370,20 +502,24 @@ Fazer duas vezes: na máquina com RTX 4090 (`make up-gpu`) e num notebook sem GP
 
 Conferir durante o ensaio:
 
-- [ ] Total abaixo de 76 min (sem contar o `make up`), **colando os comandos das páginas**,
+- [ ] Total abaixo de 76 min (sem contar o `make up-gpu`/`make up`), **colando os comandos das páginas**,
       não com `make etapa-NN`. Se passar, cortar comandos (checkpoints acima), não minutos.
 - [ ] Todo comando das seções "Comandos (na mão)" roda como está escrito, numa máquina
       Linux limpa (inclusive o laço de `curl` da 08 e o `date -u` do Feast na 02).
-- [ ] Etapa 04: tempo real das ~190 chamadas com `gpt-4.1-mini` e com `gemini-2.5-flash`
-      (o nível gratuito do Gemini tem limite por minuto: ver se a avaliação aguenta).
+- [ ] Etapa 04: tempo real das ~190 chamadas com o Qwen no vLLM (padrão) e com
+      `gpt-4.1-mini` e `gemini-2.5-flash` (o nível gratuito do Gemini tem limite por minuto:
+      ver se a avaliação aguenta); anotar quanto as notas do Qwen se afastam do baseline.
 - [ ] Etapa 07: o Qwen realmente responde com tool call (`set_gateway_config`) e não texto.
 - [ ] Etapa 09: as colunas com drift são `topic` e `top_score`, com 40 e com 20 perguntas.
 - [ ] Etapa 11: as tools aparecem como `llmops_*` no Open WebUI; o prompt de 50% de canary
-      chama as duas tools com `gpt-4.1-mini` e com `gemini-2.5-flash`; anotar se
-      "Function Calling: Native" é necessário.
-- [ ] Plano B do provider: trocar `LLM_PROVIDER` e recriar `rag-v1`/`rag-v2`; medir quanto
-      tempo leva em CPU.
+      chama as duas tools com o Qwen do vLLM (padrão), com `gpt-4.1-mini` e com
+      `gemini-2.5-flash`; anotar se "Function Calling: Native" é necessário.
+- [ ] Plano B do provider ([B1](#b1-vllm-ou-provider-falhou)): trocar `LLM_PROVIDER` de
+      `vllm` para `openai`/`gemini` e de volta, recriando `rag-v1`/`rag-v2`; medir quanto
+      tempo leva com GPU e em CPU.
 - [ ] O passo 5 da etapa 08 restaura a configuração do gateway; Ctrl+C no meio da visão
       guiada (`make etapa-08`) também.
-- [ ] `make doctor` num notebook sem GPU e com a chave errada: mensagens claras.
+- [ ] `make doctor` na 4090 com o `.env` padrão (`vllm`, sem chave) antes e depois do
+      `make up-gpu`, e num notebook sem GPU com o `.env` padrão (tem que acusar ❌ e mandar
+      trocar para `openai`/`gemini`) e com a chave errada: mensagens claras.
 - [ ] Atualizar este roteiro e as páginas das etapas com o que mudou.

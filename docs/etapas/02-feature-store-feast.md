@@ -30,8 +30,9 @@ melhor e mais recente.
 
 ## Comandos (na mão)
 
-Nada aqui precisa de Docker: o Feast desta etapa é local (registry e online store em
-SQLite, em `data/features/`).
+Nada aqui precisa de Docker, GPU ou LLM: o Feast desta etapa é local (registry e online
+store em SQLite, em `data/features/`), e os comandos são os mesmos nos dois caminhos
+(`make up-gpu` ou `make up`).
 
 1. Calcule as features de cada chunk e grave a loja **offline** (o parquet que a
    FeatureView lê):
@@ -73,10 +74,18 @@ SQLite, em `data/features/`).
    Observe: o JSON com `n_chars` 146 e `source_quality` 0,9 (é um trecho do Argo
    Rollouts). Troque o `chunk_id` por outro de `data/corpus/chunks.parquet`.
 
-**Visão guiada (opcional):** `uv run python scripts/etapa_02.py` refaz os passos 1 a 3 e
-mostra o **reranking** (scores simulados do Qdrant antes e depois das features).
+**Visão guiada (opcional):** refaz os passos 1 a 3 e mostra o **reranking** (scores
+simulados do Qdrant antes e depois das features).
 
-**Atalho / plano B:** `make etapa-02` roda essa visão guiada.
+```bash
+uv run python scripts/etapa_02.py
+```
+
+**Atalho / plano B:** roda essa visão guiada.
+
+```bash
+make etapa-02
+```
 
 ## O que observar
 

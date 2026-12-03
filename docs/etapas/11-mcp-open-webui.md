@@ -25,15 +25,37 @@ Nosso servidor (FastMCP, transporte *streamable HTTP* em http://localhost:8765/m
 
 O **Open WebUI** é o cliente: um chat que já vem conectado ao gateway (o modelo
 `mlops-rag`, que é o próprio RAG), aos providers de nuvem e ao nosso servidor MCP. Para usar
-tools, escolha um **modelo do provider** (`gpt-4.1-mini`, `gemini-2.5-flash` ou, com GPU, o
-Qwen do vLLM), não o `mlops-rag`: o RAG responde perguntas, mas não chama ferramentas. E
+tools, escolha um **modelo do provider** (com GPU, o Qwen do vLLM; sem GPU, `gpt-4.1-mini`
+ou `gemini-2.5-flash`), não o `mlops-rag`: o RAG responde perguntas, mas não chama
+ferramentas. E
 como toda ação passa pela mesma validação do gateway, pedir "150% de canary" pelo chat dá
 erro e nada muda. O LLM ganha poder, mas dentro dos limites que o sistema impõe.
 
 ## Comandos (na mão)
 
-Pré-requisito: a stack no ar (`make up`), MCP em http://localhost:8765/mcp e Open WebUI em
+Pré-requisito: a stack no ar, MCP em http://localhost:8765/mcp e Open WebUI em
 http://localhost:3000.
+
+**Qual LLM responde aqui.** Há dois LLMs em jogo. O modelo `mlops-rag` é o RAG (gateway →
+`rag-v1`/`rag-v2`), que responde com o `LLM_PROVIDER` do `.env`. O modelo que **chama as
+tools** no chat é outro: um dos que o Open WebUI lista nas conexões. O `compose.gpu.yaml`
+acrescenta a conexão com o vLLM; as conexões da OpenAI e do Gemini só mostram modelos se a
+chave estiver no `.env`.
+
+**Com GPU (padrão, RTX 4090):** RAG e tools no Qwen local, sem chave. No chat, escolha
+`Qwen/Qwen2.5-7B-Instruct-AWQ` (é o que o vLLM lista):
+
+```bash
+make up-gpu
+curl -s http://localhost:8001/v1/models
+```
+
+**Sem GPU / API externa (alternativa):** RAG e tools na nuvem. No chat, escolha
+`gpt-4.1-mini` (chave `OPENAI_API_KEY`) ou `gemini-2.5-flash` (chave `GEMINI_API_KEY`):
+
+```bash
+make up
+```
 
 1. Conecte ao servidor MCP como qualquer cliente: liste as tools e chame duas delas
    (`get_gateway_config` e `get_model_version`). Não chama o LLM.
@@ -57,8 +79,9 @@ http://localhost:3000.
    `variant` que respondeu e as fontes numeradas no fim do texto.
 
 3. No Open WebUI (http://localhost:3000, sem login):
-   1. escolha um modelo do provider (`gpt-4.1-mini`, `gemini-2.5-flash` ou, com GPU, o
-      Qwen do vLLM), não o `mlops-rag`;
+   1. escolha um modelo do provider, não o `mlops-rag`: com GPU (padrão),
+      `Qwen/Qwen2.5-7B-Instruct-AWQ`; sem GPU (alternativa), `gpt-4.1-mini` ou
+      `gemini-2.5-flash`;
    2. no campo de mensagem, ative o servidor de ferramentas **LLMOps Recap** (as tools
       aparecem como `llmops_ask`, `llmops_set_gateway_config` etc.);
    3. recomendado: em Controles do chat → Parâmetros avançados, **Function Calling: Native**;
@@ -74,7 +97,11 @@ http://localhost:3000.
    Observe: `canary_weight` 50. Depois peça no chat "coloque 150% de canary": a tool devolve
    erro e este mesmo `curl` mostra que nada mudou.
 
-**Atalho / plano B:** `make etapa-11` roda o passo 1.
+**Atalho / plano B:** roda o passo 1.
+
+```bash
+make etapa-11
+```
 
 ## O que observar
 
@@ -125,4 +152,15 @@ servidor MCP, no gateway ou no cliente?
 - Peça no chat "liste os últimos runs de avaliação e compare v1 e v2" (`list_runs`) ou
   "busque na documentação como o DVC usa remotes" (`search_docs`).
 - Escreva uma tool nova em `src/llmops_recap/mcp_server/server.py` (por exemplo, devolver o
-  resumo do último relatório de drift) e recrie o serviço: `docker compose up -d --build mcp`.
+  resumo do último relatório de drift) e recrie o serviço com o mesmo `-f` com que a stack
+  subiu. Com GPU (padrão):
+
+  ```bash
+  docker compose -f compose.yaml -f compose.gpu.yaml up -d --build mcp
+  ```
+
+  Sem GPU (alternativa):
+
+  ```bash
+  docker compose -f compose.yaml up -d --build mcp
+  ```

@@ -30,7 +30,8 @@ registrado no MLflow junto com a acurácia.
 
 ## Comandos (na mão)
 
-Roda localmente, sem Docker, MLflow nem LLM.
+Roda localmente, sem Docker, MLflow, GPU nem LLM: os comandos são os mesmos com
+`make up-gpu` (padrão) e com `make up` (alternativa).
 
 1. Treine o classificador, meça a acurácia por tópico, explique duas perguntas com SHAP e
    salve o resumo global:
@@ -47,7 +48,11 @@ Roda localmente, sem Docker, MLflow nem LLM.
    xdg-open reports/shap_summary.png
    ```
 
-**Atalho / plano B:** `make etapa-06` roda o passo 1.
+**Atalho / plano B:** roda o passo 1.
+
+```bash
+make etapa-06
+```
 
 ## O que observar
 

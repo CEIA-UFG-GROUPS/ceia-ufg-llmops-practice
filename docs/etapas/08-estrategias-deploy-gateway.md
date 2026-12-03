@@ -32,8 +32,29 @@ status, que é a matéria-prima da etapa 09. O gateway também fala a API da Ope
 
 ## Comandos (na mão)
 
-Pré-requisito: a stack no ar (`make up`), gateway em http://localhost:8000. Cada pergunta
-custa uma chamada ao LLM (no shadow, duas).
+Pré-requisito: a stack no ar, gateway em http://localhost:8000. Cada pergunta custa uma
+chamada ao LLM (no shadow, duas).
+
+**Qual LLM responde aqui.** O gateway não chama o LLM: quem chama são os containers
+`rag-v1` e `rag-v2`, com o `LLM_PROVIDER` que o `.env` tinha quando eles foram criados. Os
+comandos `curl` abaixo são os mesmos nos dois caminhos; muda só quem gera a resposta.
+
+**Com GPU (padrão, RTX 4090):** v1 e v2 respondem com o Qwen do vLLM (`.env` padrão,
+`LLM_PROVIDER=vllm`):
+
+```bash
+make up-gpu
+```
+
+**Sem GPU / API externa (alternativa):** v1 e v2 respondem com o provider de nuvem do `.env`
+(`LLM_PROVIDER=openai` ou `gemini`, com a chave):
+
+```bash
+make up
+```
+
+Nos dois casos, v1 e v2 usam o **mesmo** LLM e diferem só pelo prompt. Para o canary
+comparar dois LLMs, veja "Para ir além".
 
 1. Veja a configuração atual do gateway:
 
@@ -75,7 +96,10 @@ custa uma chamada ao LLM (no shadow, duas).
    (`is_shadow` false) e copiada para a v2 (`is_shadow` true). Compare `top_score`,
    `latency_ms` e `status`. Se a cópia ainda não apareceu, rode o `tail` de novo. Com `jq`
    instalado, fica mais legível:
-   `tail -n 2 runtime/logs/requests.jsonl | jq -c '{variant, is_shadow, top_score, status}'`.
+
+   ```bash
+   tail -n 2 runtime/logs/requests.jsonl | jq -c '{variant, is_shadow, top_score, status}'
+   ```
 
 4. A validação: um peso impossível é recusado e a configuração não muda.
 
@@ -93,11 +117,19 @@ custa uma chamada ao LLM (no shadow, duas).
      -d '{"mode": "canary", "canary_weight": 10, "active": "v1"}'
    ```
 
-**Visão guiada (opcional):** `uv run python scripts/etapa_08.py` faz a sequência completa
-(histogramas com 20 perguntas a 10% e 50%, blue-green 5 × 5, shadow com 3 perguntas) e
-restaura a configuração original no fim (~56 chamadas ao LLM).
+**Visão guiada (opcional):** faz a sequência completa (histogramas com 20 perguntas a 10%
+e 50%, blue-green 5 × 5, shadow com 3 perguntas) e restaura a configuração original no fim
+(~56 chamadas ao LLM, no provider dos containers do RAG).
 
-**Atalho / plano B:** `make etapa-08` roda essa visão guiada.
+```bash
+uv run python scripts/etapa_08.py
+```
+
+**Atalho / plano B:** roda essa visão guiada.
+
+```bash
+make etapa-08
+```
 
 ## O que observar
 
@@ -130,8 +162,25 @@ para decidir subir o canary de 10% para 50%?
 
 ## Para ir além
 
-- Mude a configuração inicial do gateway pelo `.env`: `GATEWAY_MODE`, `CANARY_WEIGHT` e
-  `ACTIVE_VARIANT`.
-- Com GPU, `RAG_V2_LLM_PROVIDER=vllm make up-gpu` faz o canary comparar nuvem (v1) com
-  modelo local (v2), não só dois prompts.
+- Mude a configuração inicial do gateway pelo `.env` (vale quando o gateway é recriado,
+  por exemplo no próximo `make up-gpu` ou `make up`):
+
+  ```dotenv
+  GATEWAY_MODE=canary
+  CANARY_WEIGHT=30
+  ACTIVE_VARIANT=v1
+  ```
+
+- Com GPU, faça o canary comparar nuvem (v1) com modelo local (v2), não só dois prompts: o
+  `.env` fica com o provider de nuvem e a chave (a v1 usa esse) e a variável
+  `RAG_V2_LLM_PROVIDER` do `compose.gpu.yaml` põe só a v2 no vLLM:
+
+  ```dotenv
+  LLM_PROVIDER=openai
+  OPENAI_API_KEY=sua-chave-openai
+  ```
+
+  ```bash
+  RAG_V2_LLM_PROVIDER=vllm make up-gpu
+  ```
 - O mesmo canary feito pelo ingress do Kubernetes: [bônus](bonus-kubernetes.md).

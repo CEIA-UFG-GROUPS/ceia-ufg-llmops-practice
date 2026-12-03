@@ -58,12 +58,18 @@ Detalhes de cada serviço e do fluxo de dados em [docs/arquitetura.md](docs/arqu
 
 - Linux nativo (o ambiente da aula), **sem precisar de sudo**.
 - Docker Engine com **Compose v2**, usável pelo seu usuário (grupo `docker` ou Docker rootless).
-- [uv](https://docs.astral.sh/uv/) (instala sem sudo: `curl -LsSf https://astral.sh/uv/install.sh | sh`).
-  O uv baixa o Python 3.11 sozinho.
-- Uma chave de API da **OpenAI** ou do **Gemini** (o nível gratuito do Gemini serve).
+- [uv](https://docs.astral.sh/uv/), que instala sem sudo e baixa o Python 3.11 sozinho:
+
+  ```bash
+  curl -LsSf https://astral.sh/uv/install.sh | sh
+  ```
+
+- **Padrão da aula:** GPU NVIDIA (RTX 4090) com driver **≥ 575** e o NVIDIA Container
+  Toolkit. O LLM roda localmente com vLLM (Qwen2.5-7B-Instruct-AWQ) e **nenhuma chave de
+  API é necessária**.
+- **Alternativa sem GPU:** uma chave de API da **OpenAI** ou do **Gemini** (o nível
+  gratuito do Gemini serve).
 - ~30 GB livres em disco (imagens Docker, BGE-M3, volumes; com GPU, mais ~11 GB do vLLM).
-- Opcional: GPU NVIDIA (a aula foi pensada para RTX 4090) com driver **≥ 575** e o
-  NVIDIA Container Toolkit, para servir o LLM localmente com vLLM.
 
 ## Setup antes da aula
 
@@ -71,56 +77,106 @@ Faça isto **dias antes**, com internet boa. Tudo é idempotente: pode rodar de 
 
 ```bash
 git clone <url-do-seu-fork> && cd ceia-ufg-llmops-practice
-cp .env.example .env        # preencha LLM_PROVIDER e a chave (OPENAI_API_KEY ou GEMINI_API_KEY)
+cp .env.example .env        # padrão: LLM_PROVIDER=vllm (máquina com GPU)
 make setup                  # uv sync, dvc pull, imagens Docker e o modelo BGE-M3 (~2,3 GB)
 make doctor                 # tem que terminar com "Tudo pronto para a aula"
 ```
 
+O `.env` decide qual LLM responde. **Com GPU (padrão, RTX 4090)**, o `.env.example` já vem
+pronto, sem chave:
+
+```dotenv
+LLM_PROVIDER=vllm
+```
+
+**Sem GPU / API externa (alternativa)**: troque o provider no `.env` e preencha a chave de
+um dos dois:
+
+```dotenv
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sua-chave-openai
+```
+
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=sua-chave-gemini
+```
+
 O `make setup` (`scripts/setup.sh`) cria o `.env` se ele não existir, instala o ambiente
-Python, baixa os dados versionados com DVC do remote público, baixa/constrói as imagens e
-coloca o BGE-M3 no cache do Hugging Face que os containers montam.
+Python, baixa os dados versionados com DVC do remote público, baixa/constrói as imagens
+(com GPU, também a do vLLM) e coloca o BGE-M3 no cache do Hugging Face que os containers
+montam.
 
-O `make doctor` (`scripts/doctor.py`) confere Docker sem sudo, portas livres, `.env`, se a
-chave funciona (sem nunca imprimi-la), GPU, dados do DVC, BGE-M3 no cache e espaço em
-disco. ❌ é crítico (corrija antes da aula); ⚠️ é só aviso.
+O `make doctor` (`scripts/doctor.py`) confere Docker sem sudo, portas livres, `.env`, o
+provider (com vLLM, se ele responde; com OpenAI/Gemini, se a chave funciona, sem nunca
+imprimi-la), GPU, dados do DVC, BGE-M3 no cache e espaço em disco. ❌ é crítico (corrija
+antes da aula); ⚠️ é só aviso. Com `LLM_PROVIDER=vllm`, antes do primeiro `make up-gpu` o
+vLLM ainda não existe: é um ⚠️, e some depois que a stack sobe. Sem GPU e com
+`LLM_PROVIDER=vllm`, é um ❌ que pede para trocar para `openai` ou `gemini`.
 
-No dia, **15 minutos antes**, suba a stack:
+No dia, **15 minutos antes**, suba a stack.
 
-```bash
-make up        # notebook / sem GPU
-make up-gpu    # máquina com GPU NVIDIA (vLLM + embeddings em CUDA)
-```
-
-O `make up` sobe a infra (Qdrant, MLflow, Prefect, MinIO), roda o bootstrap (indexa o
-corpus v1 e registra classificador e prompts no MLflow) e então sobe RAG v1/v2, gateway,
-MCP e Open WebUI. No fim, imprime as URLs (de novo a qualquer hora com `make urls`).
-
-Por baixo, são quatro chamadas ao Docker Compose (com GPU, acrescente
-`-f compose.yaml -f compose.gpu.yaml` a cada uma):
+**Com GPU (padrão, RTX 4090):** vLLM + embeddings em CUDA.
 
 ```bash
-docker compose up -d --wait qdrant mlflow prefect minio   # infra
-docker compose --profile bootstrap run --rm minio-init    # bucket do DVC no MinIO
-docker compose --profile bootstrap run --rm bootstrap     # indexa o v1, registra no MLflow
-docker compose up -d --wait                               # RAG, gateway, MCP, Open WebUI
+make up-gpu
 ```
 
-O `make up` também exporta `APP_UID`/`APP_GID` (seu usuário) e cria `runtime/logs`; detalhes
-na [etapa 00](docs/etapas/00-visao-geral-setup.md#o-que-o-make-up-faz-por-baixo).
+**Sem GPU / API externa (alternativa):** embeddings em CPU, LLM na OpenAI ou no Gemini.
 
-## Modo 4090 x modo notebook
+```bash
+make up
+```
 
-| | Máquina com GPU (RTX 4090) | Notebook sem GPU |
+Os dois sobem a infra (Qdrant, MLflow, Prefect, MinIO), rodam o bootstrap (indexa o corpus
+v1 e registra classificador e prompts no MLflow; não chama o LLM) e então sobem RAG v1/v2,
+gateway, MCP e Open WebUI (com GPU, também o `vllm`). No fim, imprimem as URLs (de novo a
+qualquer hora com `make urls`).
+
+Por baixo, são quatro chamadas ao Docker Compose. **Com GPU (padrão, RTX 4090):**
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml up -d --wait qdrant mlflow prefect minio   # infra
+docker compose -f compose.yaml -f compose.gpu.yaml --profile bootstrap run --rm minio-init    # bucket do DVC no MinIO
+docker compose -f compose.yaml -f compose.gpu.yaml --profile bootstrap run --rm bootstrap     # indexa o v1, registra no MLflow
+docker compose -f compose.yaml -f compose.gpu.yaml up -d --wait                               # vLLM, RAG, gateway, MCP, Open WebUI
+```
+
+**Sem GPU / API externa (alternativa):**
+
+```bash
+docker compose -f compose.yaml up -d --wait qdrant mlflow prefect minio   # infra
+docker compose -f compose.yaml --profile bootstrap run --rm minio-init    # bucket do DVC no MinIO
+docker compose -f compose.yaml --profile bootstrap run --rm bootstrap     # indexa o v1, registra no MLflow
+docker compose -f compose.yaml up -d --wait                               # RAG, gateway, MCP, Open WebUI
+```
+
+O `make up`/`make up-gpu` também exporta `APP_UID`/`APP_GID` (seu usuário) e cria
+`runtime/logs`; detalhes na
+[etapa 00](docs/etapas/00-visao-geral-setup.md#o-que-o-make-up-gpu-faz-por-baixo).
+
+## Modo 4090 (padrão) x modo notebook (alternativa)
+
+| | Com GPU (padrão, RTX 4090) | Sem GPU / API externa (alternativa) |
 |---|---|---|
 | Subir a stack | `make up-gpu` | `make up` |
-| LLM | `LLM_PROVIDER=openai` ou `gemini`; vLLM local disponível em `http://localhost:8001/v1` | `LLM_PROVIDER=openai` ou `gemini` |
+| LLM (`.env`) | `LLM_PROVIDER=vllm`: Qwen2.5-7B-Instruct-AWQ local em `http://localhost:8001/v1`, sem chave | `LLM_PROVIDER=openai` (`gpt-4.1-mini`) ou `gemini` (`gemini-2.5-flash`), com chave |
 | Embeddings (BGE-M3) | CUDA | CPU (consultas apenas: o corpus vem com embeddings pré-calculados) |
 | Etapa 07 (vLLM) | roda de verdade | **assista o monitor** (o script avisa e sai) |
 | Primeiro start | baixa ~5,5 GB de pesos do Qwen2.5-7B-Instruct-AWQ (até 15 min) | mais rápido |
 
-Na 4090, dá para colocar só a v2 no modelo local e deixar a v1 na nuvem:
-`RAG_V2_LLM_PROVIDER=vllm make up-gpu`. Para usar o vLLM em tudo, `LLM_PROVIDER=vllm` no
-`.env`. A imagem do vLLM (`v0.32.0-cu129`) exige driver NVIDIA ≥ 575.
+A tabela resume; os comandos para copiar estão nos blocos acima e em cada etapa. Na 4090,
+dá ainda para misturar: deixar a v1 na nuvem e pôr só a v2 no modelo local, para o canary
+da etapa 08 comparar dois LLMs. Para isso, o `.env` fica com o provider de nuvem e a chave
+(`LLM_PROVIDER=openai` + `OPENAI_API_KEY`, como no bloco da alternativa) e a stack sobe com:
+
+```bash
+RAG_V2_LLM_PROVIDER=vllm make up-gpu
+```
+
+A variável `RAG_V2_LLM_PROVIDER` só existe no `compose.gpu.yaml` e só vale para o
+`rag-v2`; sem ela, as duas variantes usam o `LLM_PROVIDER` do `.env`. A imagem do vLLM
+(`v0.32.0-cu129`) exige driver NVIDIA ≥ 575.
 
 ## Etapas da aula
 
@@ -147,51 +203,127 @@ está no guia de cada etapa, na seção "Comandos (na mão)". Se alguém se perd
 Total: 76 min + ~4 min de folga. O roteiro de quem conduz está em
 [ROTEIRO-MONITOR.md](ROTEIRO-MONITOR.md).
 
-Outros alvos úteis: `make ps` (estado dos containers), `make urls`, `make down` (para a
-stack e mantém os volumes), `make reset` (para e **apaga** volumes e o log do gateway),
-`make test` e `make lint`.
+Outros alvos úteis (valem para os dois caminhos, com ou sem GPU):
+
+```bash
+make ps      # estado dos containers
+make urls    # as URLs da stack
+make down    # para a stack e mantém os volumes
+make reset   # para e APAGA volumes e o log do gateway
+make test
+make lint
+```
 
 ## Troubleshooting
 
 **Porta ocupada.** O `make doctor` lista as portas tomadas por outro processo (8000, 8101,
-8102, 5000, 4200, 6333, 9000, 9001, 8765, 3000 e, com GPU, 8001). Descubra quem usa com
-`ss -ltnp` ou `lsof -i :5000` e feche o programa. Se for uma execução antiga desta stack,
-`make down` resolve.
+8102, 5000, 4200, 6333, 9000, 9001, 8765, 3000 e, com GPU, 8001). Descubra quem usa e
+feche o programa:
 
-**Chave inválida ou sem cota.** O `make doctor` testa a chave com uma chamada leve. Na aula,
-se o provider falhar, o RAG responde **HTTP 503** com uma mensagem em português que nomeia o
-provider e sugere trocar `LLM_PROVIDER`. Para trocar: edite `LLM_PROVIDER` (e a chave) no
-`.env` e recrie só os serviços do RAG com `docker compose up -d rag-v1 rag-v2` (com GPU:
-`docker compose -f compose.yaml -f compose.gpu.yaml up -d rag-v1 rag-v2`). Os containers só
-leem o `.env` quando são criados, e em CPU eles levam alguns minutos para recarregar o
-BGE-M3. Os comandos das etapas que rodam no host (a avaliação da etapa 04, por exemplo)
+```bash
+ss -ltnp
+lsof -i :5000
+```
+
+Se for uma execução antiga desta stack, pare-a:
+
+```bash
+make down
+```
+
+**vLLM não responde, chave inválida ou sem cota.** Se o provider falhar, o RAG responde
+**HTTP 503** com uma mensagem em português que nomeia o provider e sugere trocar
+`LLM_PROVIDER`. Com GPU, confira primeiro se o `vllm` está `healthy` (o primeiro start baixa
+~5,5 GB):
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml ps vllm
+docker compose -f compose.yaml -f compose.gpu.yaml logs vllm
+```
+
+Para trocar de provider, edite `LLM_PROVIDER` (e a chave) no `.env` (os blocos `dotenv` do
+[setup](#setup-antes-da-aula)) e recrie só os serviços do RAG. Os containers só leem o
+`.env` quando são criados, e em CPU eles levam alguns minutos para recarregar o BGE-M3.
+
+**Com GPU (padrão, RTX 4090):**
+
+```bash
+docker compose -f compose.yaml -f compose.gpu.yaml up -d rag-v1 rag-v2
+```
+
+**Sem GPU / API externa (alternativa):**
+
+```bash
+docker compose -f compose.yaml up -d rag-v1 rag-v2
+```
+
+Use sempre o mesmo conjunto de `-f` com que a stack subiu: recriar o `rag-v1` só com
+`compose.yaml` numa máquina com GPU o põe de volta em CPU e sem o endereço do vLLM do
+override. Os comandos das etapas que rodam no host (a avaliação da etapa 04, por exemplo)
 leem o `.env` a cada execução, sem reiniciar nada.
 
-**Sem GPU.** Use `make up` e um provider de nuvem. `LLM_PROVIDER=vllm` sem GPU não gera
-stack trace: o RAG responde 503 dizendo que o vLLM não está acessível. Na etapa 07, assista
-o monitor.
+**Sem GPU.** Use `make up` e um provider de nuvem (bloco da alternativa no
+[setup](#setup-antes-da-aula)). `LLM_PROVIDER=vllm` sem GPU não gera stack trace: o
+`make doctor` acusa ❌ e, se a stack subir assim, o RAG responde 503 dizendo que o vLLM não
+está acessível. Na etapa 07, assista o monitor.
 
 **`dvc pull` falhou.** O remote `public` (`.dvc/config`) é um Hugging Face Dataset público
-lido por HTTP, sem login. Falha quase sempre é rede ou proxy: rode de novo
-`uv run dvc pull -r public` (o `make setup` só avisa e segue). Se os dados já estão na
-máquina, os outros comandos da etapa 01 funcionam mesmo assim. Se o Hugging Face estiver
-fora do ar, peça os arquivos de `data/` a um monitor.
+lido por HTTP, sem login. Falha quase sempre é rede ou proxy: rode de novo (o `make setup`
+só avisa e segue):
+
+```bash
+uv run dvc pull -r public
+```
+
+Se os dados já estão na máquina, os outros comandos da etapa 01 funcionam mesmo assim. Se o
+Hugging Face estiver fora do ar, peça os arquivos de `data/` a um monitor.
 
 **Primeiro start lento.** RAG v1/v2 e MCP carregam o BGE-M3 (~2 GB) **antes** de abrir a
-porta, e o healthcheck tem até 4 minutos de tolerância: em CPU, o `make up` pode ficar
-parado em "Waiting" por alguns minutos. É normal. Com GPU, o primeiro `make up-gpu` ainda
-baixa ~5,5 GB do Qwen (até 15 min de tolerância).
+porta, e o healthcheck tem até 4 minutos de tolerância. Com GPU, o primeiro `make up-gpu`
+ainda baixa ~5,5 GB do Qwen (até 15 min de tolerância). Em CPU, o `make up` pode ficar
+parado em "Waiting" por alguns minutos. É normal.
 
 **`HF_HUB_OFFLINE` / modelo não encontrado.** Os containers que fazem embeddings rodam com
 `HF_HUB_OFFLINE=1` e leem o BGE-M3 do cache do host (`HF_CACHE_DIR`, padrão
 `~/.cache/huggingface`): eles nunca baixam nada sozinhos. Se o log do `rag-v1` reclamar que
-não acha o modelo, rode `make setup` de novo (`SKIP_DOCKER=1 make setup` pula as imagens) e confira com
-`make doctor` o item "BGE-M3 no cache do Hugging Face". Se você mudou `HF_CACHE_DIR`, use o
-mesmo valor no `make setup` e no `make up`.
+não acha o modelo, rode o setup de novo (o `SKIP_DOCKER=1` pula as imagens) e confira no
+doctor o item "BGE-M3 no cache do Hugging Face":
 
-**Algum serviço não sobe.** `make ps` mostra o estado; `docker compose logs <serviço>`
-(ex.: `docker compose logs rag-v1`) mostra o motivo. Para recomeçar do zero:
-`make reset && make up`.
+```bash
+SKIP_DOCKER=1 make setup
+make doctor
+```
+
+Se você mudou `HF_CACHE_DIR`, use o mesmo valor no `make setup` e no `make up-gpu` (ou
+`make up`).
+
+**Algum serviço não sobe.** `make ps` mostra o estado e os logs mostram o motivo.
+
+**Com GPU (padrão, RTX 4090):**
+
+```bash
+make ps
+docker compose -f compose.yaml -f compose.gpu.yaml logs rag-v1
+```
+
+**Sem GPU / API externa (alternativa):**
+
+```bash
+make ps
+docker compose -f compose.yaml logs rag-v1
+```
+
+Para recomeçar do zero (apaga os volumes e refaz o bootstrap), com GPU:
+
+```bash
+make reset && make up-gpu
+```
+
+Sem GPU (alternativa):
+
+```bash
+make reset && make up
+```
 
 ## Para mantenedores
 
@@ -204,28 +336,52 @@ mesmo valor no `make setup` e no `make up`.
 HF_TOKEN=... scripts/publish_dvc_store.sh lucas-wa/llmops-recap
 ```
 
-Para publicar num dataset seu, troque o repo no comando e aponte o remote para ele:
-`uv run dvc remote modify public url https://huggingface.co/datasets/<repo>/resolve/main/dvc-store`.
-Confira sempre com `uv run dvc pull -r public` num clone limpo. O remote `minio` (S3 local, bucket `dvc` criado pelo `make up`) existe para
+Para publicar num dataset seu, troque o repo no comando e aponte o remote para ele
+(confira sempre com o `dvc pull` num clone limpo):
+
+```bash
+uv run dvc remote modify public url https://huggingface.co/datasets/<repo>/resolve/main/dvc-store
+uv run dvc pull -r public
+```
+
+O remote `minio` (S3 local, bucket `dvc` criado pelo `make up-gpu`/`make up`) existe para
 praticar `dvc push` sem tocar no remote público.
 
-**Regenerar o corpus.** `uv run python scripts/build_corpus.py` baixa as docs de cada
-ferramenta num commit fixo (byte a byte reproduzível; use `GITHUB_TOKEN` para fugir do
-limite anônimo da API). Depois: chunks (`python -m llmops_recap.ingest.corpus`), embeddings
-(`python -m llmops_recap.index.store export`), `dvc add` nos artefatos, commit dos `.dvc` e
-publicação do store.
+**Regenerar o corpus.** O primeiro comando baixa as docs de cada ferramenta num commit fixo
+(byte a byte reproduzível; use `GITHUB_TOKEN` para fugir do limite anônimo da API); os
+seguintes geram os chunks e os embeddings. Depois: `dvc add` nos artefatos, commit dos
+`.dvc` e publicação do store.
 
-**Regenerar as perguntas rotuladas.** `uv run python scripts/gen_topic_data.py --per-topic 40`
-gera perguntas PT-BR por tópico com o LLM do `.env`; revise à mão antes de versionar
-`data/golden/topic_train.jsonl` com DVC.
+```bash
+uv run python scripts/build_corpus.py
+uv run python -m llmops_recap.ingest.corpus
+uv run python -m llmops_recap.index.store export
+```
+
+**Regenerar as perguntas rotuladas.** Gera perguntas PT-BR por tópico com o LLM do
+`LLM_PROVIDER`; revise à mão antes de versionar `data/golden/topic_train.jsonl` com DVC.
+Com GPU (padrão, RTX 4090), no Qwen do vLLM (a stack do `make up-gpu` no ar):
+
+```bash
+LLM_PROVIDER=vllm uv run python scripts/gen_topic_data.py --per-topic 40
+```
+
+Sem GPU / API externa (alternativa), com a chave do `.env`:
+
+```bash
+LLM_PROVIDER=openai uv run python scripts/gen_topic_data.py --per-topic 40
+```
 
 **Atualizar o baseline do CI.** Rode a avaliação das duas variantes sem Docker e junte os
 resultados em `reports/baseline_metrics.json` (v1 no topo, v2 em `variants.v2`, como está
-hoje; o campo `note` registra como foi gerado):
+hoje; o campo `note` registra como foi gerado). O job `eval` do CI não tem GPU: ele avalia
+com `openai` (ou `gemini`, conforme o secret), e o baseline atual é do `gpt-4.1-mini`. Por
+isso o baseline se gera com o provider de nuvem, mesmo numa máquina com GPU (a variável na
+frente do comando vence o `.env`; a chave continua vindo do `.env`):
 
 ```bash
-uv run python -m llmops_recap.evaluation.evaluate --variant v1 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
-uv run python -m llmops_recap.evaluation.evaluate --variant v2 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
+LLM_PROVIDER=openai uv run python -m llmops_recap.evaluation.evaluate --variant v1 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
+LLM_PROVIDER=openai uv run python -m llmops_recap.evaluation.evaluate --variant v2 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
 ```
 
 **Versões pinadas.** Dependências Python no `uv.lock` (commitado); imagens Docker com tag
@@ -240,9 +396,13 @@ exata em `compose.yaml` e `compose.gpu.yaml` (nunca `latest`); actions com vers�
 
 Ao subir qualquer uma dessas versões, rode `make test` e um ensaio completo das etapas.
 
-**Checar a documentação.** `uv run python scripts/check_docs_links.py` confere que todo
-caminho citado nos `.md` existe (as regras estão no docstring do script); o teste
-`tests/test_docs_links.py` roda o mesmo checker no CI.
+**Checar a documentação.** O checker confere que todo caminho citado nos `.md` existe (as
+regras estão no docstring do script); o teste `tests/test_docs_links.py` roda o mesmo
+checker no CI.
+
+```bash
+uv run python scripts/check_docs_links.py
+```
 
 ## Créditos e licenças
 

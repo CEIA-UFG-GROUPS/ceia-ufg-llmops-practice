@@ -30,6 +30,26 @@ dependência opcional que falta tira uma melhoria, não derruba o serviço.
 Requer `kind` v0.33.0, `kubectl` e o `make setup` já rodado (imagem do app, índice do DVC
 e BGE-M3 no cache).
 
+**O LLM aqui é sempre externo.** O cluster kind roda só em CPU e não tem o vLLM: o padrão da
+aula (`LLM_PROVIDER=vllm`, RTX 4090) não vale neste bônus, nem numa máquina com GPU. O
+`make k8s-up` copia o `.env` para o Secret `llm-keys`, então, antes dele, deixe no `.env` o
+provider de nuvem e a chave (sem aspas). Com OpenAI:
+
+```dotenv
+LLM_PROVIDER=openai
+OPENAI_API_KEY=sua-chave-openai
+```
+
+Ou com Gemini:
+
+```dotenv
+LLM_PROVIDER=gemini
+GEMINI_API_KEY=sua-chave-gemini
+```
+
+Se o `.env` ficar com `LLM_PROVIDER=vllm`, os pods sobem, mas cada pergunta responde HTTP
+503 (o vLLM não é acessível de dentro do cluster).
+
 ```bash
 make k8s-up                # cluster, ingress-nginx, Qdrant, Job de indexação, rag-v1 e rag-v2
 make k8s-canary WEIGHT=30  # 30% para a v2 (kubectl annotate --overwrite)
@@ -41,12 +61,21 @@ make k8s-down              # apaga o cluster
 
 - O `make k8s-up` esperando os rollouts: o primeiro start carrega o BGE-M3 em CPU em cada
   pod (a `startupProbe` tolera até ~10 min).
-- `kubectl --context kind-llmops-recap -n llmops-recap get pods,svc,ingress`: os pods
-  `qdrant`, `rag-v1`, `rag-v2`, o Job `index-v1` completo e os Ingress `rag` e `rag-canary`.
+- Os pods `qdrant`, `rag-v1`, `rag-v2`, o Job `index-v1` completo e os Ingress `rag` e
+  `rag-canary`:
+
+  ```bash
+  kubectl --context kind-llmops-recap -n llmops-recap get pods,svc,ingress
+  ```
 - O `make k8s-demo` com `WEIGHT=30`: cerca de 30% das respostas com `variant` v2 (a demo
   conta o campo `variant` do JSON, porque sem o gateway ninguém põe o header `X-Variant`).
-- Mude para `WEIGHT=0` e `WEIGHT=100` e rode a demo de novo: rollback e promoção sem
-  redeploy.
+- Mude o peso para 0 (rollback) e para 100 (promoção) e rode a demo de novo, sem
+  redeploy:
+
+  ```bash
+  make k8s-canary WEIGHT=0 && make k8s-demo
+  make k8s-canary WEIGHT=100 && make k8s-demo
+  ```
 
 ## Onde está no código
 

@@ -78,10 +78,21 @@ Se uma expectativa falha, o pipeline para (etapa 03). E o próprio contrato tem 
 > máquina (o `make doctor` mostrou "Dados do DVC" ✅), siga para o passo 2: os demais
 > comandos usam só os arquivos locais.
 
-**Visão guiada (opcional):** `uv run python scripts/etapa_01.py` imprime os ponteiros, o
-diff v1 → v2 com o tópico de cada arquivo e a validação, num relatório só.
+Nada nesta etapa chama o LLM nem depende da GPU: os comandos são os mesmos com
+`make up-gpu` (padrão) e com `make up` (alternativa).
 
-**Atalho / plano B:** `make etapa-01` roda `dvc pull`, os testes e a visão guiada.
+**Visão guiada (opcional):** imprime os ponteiros, o diff v1 → v2 com o tópico de cada
+arquivo e a validação, num relatório só.
+
+```bash
+uv run python scripts/etapa_01.py
+```
+
+**Atalho / plano B:** roda `dvc pull`, os testes e a visão guiada.
+
+```bash
+make etapa-01
+```
 
 ## O que observar
 
@@ -109,8 +120,12 @@ experimento registrado?
 
 ## Para ir além
 
-- Pratique o push no remote local: `uv run dvc push -r minio` e veja o bucket `dvc` no
-  console do MinIO (http://localhost:9001, `minioadmin` / `minioadmin`).
+- Pratique o push no remote local e veja o bucket `dvc` no console do MinIO
+  (http://localhost:9001, `minioadmin` / `minioadmin`):
+
+  ```bash
+  uv run dvc push -r minio
+  ```
 - Quebre o contrato de propósito: em `tests/validation/test_expectations.py`, crie um teste
   com um tópico inventado (`"devops"`) e veja a mensagem de falha nomeando a coluna `topic`.
 - Créditos e licenças de cada documento: [SOURCES.md](../../data/corpus/raw/SOURCES.md).

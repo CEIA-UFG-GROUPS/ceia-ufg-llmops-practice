@@ -23,7 +23,7 @@ ferramentas MLOps, exposto por um servidor MCP e usado via Open WebUI.
 ## Ambiente
 
 - Máquinas: Linux nativo, Docker instalado, internet liberada, **sem sudo** (usuário no grupo docker).
-- RTX 4090 (24 GB) por aluno. Também deve funcionar em **notebook sem GPU** (modo API).
+- RTX 4090 (24 GB) por aluno: é o caminho **padrão** (`make up-gpu`, `LLM_PROVIDER=vllm` no `.env.example`). Também deve funcionar em **notebook sem GPU** (modo API, alternativa: `make up` + `LLM_PROVIDER=openai|gemini`).
 - Python 3.11 + **uv**. Docs em **PT-BR**; código, identificadores, comentários e commits em **inglês**.
 
 ## Decisões de stack

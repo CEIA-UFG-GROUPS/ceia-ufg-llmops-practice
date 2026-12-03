@@ -28,7 +28,8 @@ perdida no código. Se o MLflow estiver fora, o RAG usa o fallback local de
 
 ## Comandos (na mão)
 
-Pré-requisito: MLflow no ar (`make up`) e a etapa 03 feita. Nada aqui chama o LLM.
+Pré-requisito: MLflow no ar (`make up-gpu`, padrão; ou `make up`, alternativa) e a etapa
+03 feita. Nada aqui chama o LLM: os comandos são os mesmos nos dois caminhos.
 
 1. Pergunte ao registry, pela API REST do MLflow, qual versão está por trás do alias
    `champion` (é o que o RAG resolve ao carregar `models:/topic-classifier@champion`):
@@ -61,7 +62,11 @@ Pré-requisito: MLflow no ar (`make up`) e a etapa 03 feita. Nada aqui chama o L
    uv run python scripts/etapa_05.py
    ```
 
-**Atalho / plano B:** `make etapa-05` roda o passo 4.
+**Atalho / plano B:** roda o passo 4.
+
+```bash
+make etapa-05
+```
 
 ## O que observar
 
@@ -91,8 +96,18 @@ rollback do classificador em menos de um minuto?
 
 ## Para ir além
 
-- Na UI do MLflow, mova o alias `champion` para uma versão anterior e reinicie um RAG:
-  `docker compose restart rag-v1`.
+- Na UI do MLflow, mova o alias `champion` para uma versão anterior e reinicie um RAG.
+  Com GPU (padrão, RTX 4090):
+
+  ```bash
+  docker compose -f compose.yaml -f compose.gpu.yaml restart rag-v1
+  ```
+
+  Sem GPU / API externa (alternativa):
+
+  ```bash
+  docker compose -f compose.yaml restart rag-v1
+  ```
 - Registre um prompt v2 diferente editando `PROMPTS["v2"]` em
   `src/llmops_recap/rag/prompts.py` e rodando o flow de treino da etapa 03 (ele registra os
   prompts; um template idêntico não gera versão nova).

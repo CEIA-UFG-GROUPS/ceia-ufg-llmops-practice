@@ -23,12 +23,15 @@ com Great Expectations (se falhar, o flow termina FAILED e nada é indexado) →
 materializa as features no Feast → obtém os embeddings (pré-calculados para o v1) →
 indexa no Qdrant. **`treino-classificador`**: separa treino e teste (80/20 estratificado)
 → treina o classificador de tópico → avalia (acurácia e fairness) → gera o resumo SHAP →
-registra prompts e modelo no MLflow. O bootstrap do `make up` já rodou os dois uma vez; agora
+registra prompts e modelo no MLflow. O bootstrap do `make up-gpu` (ou do `make up`) já rodou os dois uma vez; agora
 você roda de novo e vê tudo na UI.
 
 ## Comandos (na mão)
 
-Pré-requisito: a stack no ar (`make up`), com Prefect, MLflow e Qdrant.
+Pré-requisito: a stack no ar, com Prefect, MLflow e Qdrant: `make up-gpu` (padrão, RTX
+4090) ou `make up` (alternativa sem GPU), como na [etapa 00](00-visao-geral-setup.md#comando).
+Nenhum dos dois flows chama o LLM, então os comandos abaixo são os mesmos nos dois caminhos;
+o BGE-M3 do host usa a GPU sozinho quando ela existe (`EMBEDDING_DEVICE=auto`).
 
 1. Aponte o cliente do Prefect para o servidor da stack (vale para este terminal e para a
    etapa 04):
@@ -57,7 +60,11 @@ Pré-requisito: a stack no ar (`make up`), com Prefect, MLflow e Qdrant.
    Observe: a última linha, "Classificador registrado: topic-classifier versão N." (é o N que
    a etapa 05 mostra no registry).
 
-**Atalho / plano B:** `make etapa-03` (já exporta o `PREFECT_API_URL` e roda os dois flows).
+**Atalho / plano B:** já exporta o `PREFECT_API_URL` e roda os dois flows.
+
+```bash
+make etapa-03
+```
 
 ## O que observar
 
@@ -90,8 +97,18 @@ indisponibilidade (dica: duas coleções e um alias que aponta para a ativa)?
 
 ## Para ir além
 
-- Indexe o corpus v2 (recalcula os embeddings com BGE-M3, mais lento em CPU):
-  `uv run python -m llmops_recap.pipelines.flows index --version v2`.
-- Sem Docker, os flows rodam com `--qdrant memory` e
-  `--mlflow-uri sqlite:///runtime/mlflow.db` (o Prefect sobe um servidor temporário).
+- Indexe o corpus v2 (recalcula os embeddings com BGE-M3: segundos na 4090, minutos em
+  CPU):
+
+  ```bash
+  uv run python -m llmops_recap.pipelines.flows index --version v2
+  ```
+
+- Sem Docker, os flows rodam com Qdrant em memória e MLflow em SQLite (o Prefect sobe um
+  servidor temporário):
+
+  ```bash
+  uv run python -m llmops_recap.pipelines.flows index --qdrant memory
+  uv run python -m llmops_recap.pipelines.flows train --mlflow-uri sqlite:///runtime/mlflow.db
+  ```
 - Na UI do Prefect, explore *Deployments* e *Automations*: é ali que um flow vira agendado.

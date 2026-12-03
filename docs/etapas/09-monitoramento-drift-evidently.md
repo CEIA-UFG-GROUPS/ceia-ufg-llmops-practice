@@ -29,8 +29,30 @@ está no corpus).
 
 ## Comandos (na mão)
 
-Pré-requisito: a stack no ar (`make up`), com o gateway gravando o log em
+Pré-requisito: a stack no ar, com o gateway gravando o log em
 `runtime/logs/requests.jsonl`. Cada pergunta custa uma chamada ao LLM.
+
+**Qual LLM responde aqui.** O gerador de tráfego roda no host mas só fala com o gateway
+(`--gateway`, padrão http://localhost:8000); quem chama o LLM são os containers `rag-v1` e
+`rag-v2`, com o `LLM_PROVIDER` do `.env`. Os comandos abaixo são os mesmos nos dois
+caminhos.
+
+**Com GPU (padrão, RTX 4090):** o Qwen do vLLM responde as 80 perguntas, sem custo de API
+nem limite por minuto:
+
+```bash
+make up-gpu
+```
+
+**Sem GPU / API externa (alternativa):** cada pergunta é uma chamada à OpenAI ou ao Gemini
+(o nível gratuito do Gemini tem limite por minuto: se faltar tempo, use `--n 20`, abaixo):
+
+```bash
+make up
+```
+
+O drift medido é do **retrieval** (`top_score`, `topic`), que não depende do LLM: as colunas
+com drift devem ser as mesmas nos dois caminhos; só a `latency_ms` muda de perfil.
 
 1. Tráfego de **referência**: 40 perguntas sobre a documentação indexada, com a tag
    `reference` (header `X-Traffic-Tag`, gravado no log como `traffic_tag`):
@@ -66,15 +88,37 @@ Pré-requisito: a stack no ar (`make up`), com o gateway gravando o log em
    ```
 
    Observe: `DRIFT DETECTADO; colunas com drift: topic, top_score` (as esperadas).
-   `question_len` e `latency_ms` podem ou não aparecer. Depois abra `reports/drift.html` no
-   navegador (`xdg-open reports/drift.html`).
+   `question_len` e `latency_ms` podem ou não aparecer. Depois abra o relatório no
+   navegador:
 
-Para encurtar, use `--n 20` nos passos 1 e 2 (o mínimo é 10 requisições válidas por janela).
+   ```bash
+   xdg-open reports/drift.html
+   ```
 
-**Visão guiada (opcional):** `uv run python scripts/etapa_09.py` faz os passos 1, 2 e 4 de
-uma vez (`TRAFFIC_N=20` encurta).
+Para encurtar, use `--n 20` nos passos 1 e 2 (o mínimo é 10 requisições válidas por janela):
 
-**Atalho / plano B:** `make etapa-09` roda essa visão guiada.
+```bash
+uv run python -m llmops_recap.monitoring.traffic   --questions data/traffic/reference_questions.jsonl --n 20 --tag reference
+uv run python -m llmops_recap.monitoring.traffic   --questions data/traffic/drift_questions.jsonl --n 20 --tag current
+```
+
+**Visão guiada (opcional):** faz os passos 1, 2 e 4 de uma vez.
+
+```bash
+uv run python scripts/etapa_09.py
+```
+
+Versão curta (20 perguntas por janela):
+
+```bash
+TRAFFIC_N=20 uv run python scripts/etapa_09.py
+```
+
+**Atalho / plano B:** roda essa visão guiada.
+
+```bash
+make etapa-09
+```
 
 ## O que observar
 
@@ -107,8 +151,24 @@ que todo mundo ignora?
 
 ## Para ir além
 
-- Teste o falso positivo: mande dois lotes de tráfego de referência com tags diferentes
-  (o passo 1 com `--tag ref-a` e de novo com `--tag ref-b --seed 1`) e compare com
-  `uv run python -m llmops_recap.monitoring.drift --reference-tag ref-a --current-tag ref-b`.
-- O log acumula execuções anteriores com as mesmas tags; `make reset` apaga o log (e os
-  volumes).
+- Teste o falso positivo: mande dois lotes de tráfego de referência com tags diferentes e
+  compare um com o outro:
+
+  ```bash
+  uv run python -m llmops_recap.monitoring.traffic     --questions data/traffic/reference_questions.jsonl --n 40 --tag ref-a
+  uv run python -m llmops_recap.monitoring.traffic     --questions data/traffic/reference_questions.jsonl --n 40 --tag ref-b --seed 1
+  uv run python -m llmops_recap.monitoring.drift --reference-tag ref-a --current-tag ref-b
+  ```
+
+- O log acumula execuções anteriores com as mesmas tags. O `make reset` apaga o log (e os
+  volumes); depois, suba a stack de novo. Com GPU (padrão):
+
+  ```bash
+  make reset && make up-gpu
+  ```
+
+  Sem GPU (alternativa):
+
+  ```bash
+  make reset && make up
+  ```

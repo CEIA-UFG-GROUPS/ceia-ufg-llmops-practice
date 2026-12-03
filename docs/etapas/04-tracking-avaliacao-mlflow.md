@@ -32,9 +32,22 @@ existe "melhor" sem dizer para quê.
 
 ## Comandos (na mão)
 
-Pré-requisito: a stack no ar (`make up`). Cada variante faz ~96 chamadas ao LLM (48
-respostas + 48 julgamentos): leva alguns minutos. Bom momento para explicar as métricas
-enquanto roda.
+Pré-requisito: a stack no ar (`make up-gpu`, padrão; ou `make up`, alternativa). Cada
+variante faz ~96 chamadas ao LLM (48 respostas + 48 julgamentos): leva alguns minutos. Bom
+momento para explicar as métricas enquanto roda.
+
+**Qual LLM responde aqui.** A avaliação roda **no host** (não nos containers do RAG): ela
+monta o RAG localmente e lê o `LLM_PROVIDER` do `.env` a cada execução (uma variável na
+frente do comando vence o `.env`). O **juiz** usa sempre o **mesmo provider**, com o modelo
+de `JUDGE_MODEL` ou, se vazio, o mesmo modelo das respostas:
+
+| Caminho | Respostas e juiz | Endereço |
+|---|---|---|
+| Com GPU (padrão, RTX 4090) | `vllm`: Qwen/Qwen2.5-7B-Instruct-AWQ | o vLLM do `make up-gpu`, em `http://localhost:8001/v1` |
+| Sem GPU / API externa (alternativa) | `openai`: `gpt-4.1-mini` (ou `gemini`: `gemini-2.5-flash`) | a API do provider, com a chave do `.env` |
+
+Sem credencial para o provider (`openai`/`gemini` sem chave), o juiz é pulado e só o hit@k
+é medido (`judge_skipped`); com `vllm` não há chave, e o juiz roda sempre que o vLLM estiver no ar.
 
 1. Mesmo terminal da etapa 03? O `PREFECT_API_URL` já está definido. Senão:
 
@@ -42,11 +55,29 @@ enquanto roda.
    export PREFECT_API_URL=http://localhost:4200/api
    ```
 
-2. Avalie a variante v1 e depois a v2 (o mesmo flow `avaliacao-rag`, mudando só `--variant`):
+2. Avalie a variante v1 e depois a v2 (o mesmo flow `avaliacao-rag`, mudando só `--variant`).
+
+   **Com GPU (padrão, RTX 4090):** respostas e juiz no Qwen local (com o `.env` padrão, o
+   `LLM_PROVIDER=vllm` da frente é redundante, mas deixa explícito quem responde):
 
    ```bash
-   uv run python -m llmops_recap.pipelines.flows evaluate --variant v1
-   uv run python -m llmops_recap.pipelines.flows evaluate --variant v2
+   LLM_PROVIDER=vllm uv run python -m llmops_recap.pipelines.flows evaluate --variant v1
+   LLM_PROVIDER=vllm uv run python -m llmops_recap.pipelines.flows evaluate --variant v2
+   ```
+
+   **Sem GPU / API externa (alternativa):** respostas e juiz na OpenAI (a chave vem do
+   `OPENAI_API_KEY` do `.env`):
+
+   ```bash
+   LLM_PROVIDER=openai uv run python -m llmops_recap.pipelines.flows evaluate --variant v1
+   LLM_PROVIDER=openai uv run python -m llmops_recap.pipelines.flows evaluate --variant v2
+   ```
+
+   Com Gemini (chave em `GEMINI_API_KEY`):
+
+   ```bash
+   LLM_PROVIDER=gemini uv run python -m llmops_recap.pipelines.flows evaluate --variant v1
+   LLM_PROVIDER=gemini uv run python -m llmops_recap.pipelines.flows evaluate --variant v2
    ```
 
    Observe: ao fim de cada uma, o JSON com `hit_at_k`, `faithfulness`, `relevance` e
@@ -58,7 +89,11 @@ enquanto roda.
    cat reports/metrics_v2.json
    ```
 
-**Atalho / plano B:** `make etapa-04` (roda as duas avaliações em sequência).
+**Atalho / plano B:** roda as duas avaliações em sequência, com o `LLM_PROVIDER` do `.env`.
+
+```bash
+make etapa-04
+```
 
 ## O que observar
 
@@ -66,14 +101,19 @@ enquanto roda.
   `relevance`, `refusal_accuracy`).
 - **MLflow** (http://localhost:5000) → Experiments → `rag-eval`: os runs `eval-v1` e
   `eval-v2`. Selecione os dois e clique em **Compare**:
-  - params: `variant`, `provider`, `model`, `prompt_sha` (o hash do prompt usado), `k`;
+  - params: `variant`, `provider` e `model` (com GPU, `vllm` e o Qwen; na alternativa,
+    `openai`/`gpt-4.1-mini` ou `gemini`/`gemini-2.5-flash`), `prompt_sha` (o hash do prompt
+    usado), `k`;
   - métricas: compare `refusal_accuracy` e `relevance` entre v1 e v2;
   - artefato: o JSON das métricas.
 - **Prefect** (http://localhost:4200): os flow runs `avaliacao-v1` e `avaliacao-v2`.
 - Os arquivos `reports/metrics_v1.json` e `reports/metrics_v2.json` (usados na etapa 10).
 - Compare com o baseline commitado, `reports/baseline_metrics.json`: hit@k 0,977 nas duas;
-  fidelidade 4,95 (v1) e 4,98 (v2); relevância 5,0 e 4,72; recusa 0,0 e 1,0. Seus números
-  podem variar um pouco (o judge também é um LLM).
+  fidelidade 4,95 (v1) e 4,98 (v2); relevância 5,0 e 4,72; recusa 0,0 e 1,0. O baseline foi
+  gerado com `gpt-4.1-mini` (resposta e juiz). O hit@k não depende do LLM e deve bater em
+  qualquer caminho; as notas e a recusa dependem: na alternativa com `gpt-4.1-mini` variam
+  pouco, e com o Qwen local (padrão) podem mudar mais, porque tanto quem responde quanto
+  quem julga é outro modelo.
 
 ## Onde está no código
 
@@ -92,8 +132,29 @@ notas humanas?
 
 ## Para ir além
 
-- Use outro modelo como juiz: `JUDGE_MODEL=gpt-4.1` no `.env`.
-- Sem Docker e sem servidor MLflow:
-  `uv run python -m llmops_recap.evaluation.evaluate --variant v2 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db`.
-- Sem chave de API, a avaliação roda só o retrieval (hit@k) e marca `judge_skipped`: é o
-  que acontece no CI de um fork sem secret (etapa 10).
+- Use outro modelo como juiz. O `JUDGE_MODEL` troca só o **modelo**, nunca o provider: o
+  juiz roda no mesmo `LLM_PROVIDER`. Com GPU (padrão), o vLLM serve um único modelo (o
+  Qwen), então o juiz fica nele; um juiz diferente exige o provider de nuvem (alternativa),
+  por exemplo no `.env`:
+
+  ```dotenv
+  LLM_PROVIDER=openai
+  OPENAI_API_KEY=sua-chave-openai
+  JUDGE_MODEL=gpt-4.1
+  ```
+
+- Sem Docker e sem servidor MLflow (Qdrant em memória, MLflow em SQLite). Com GPU (padrão),
+  o vLLM do `make up-gpu` ainda precisa estar no ar:
+
+  ```bash
+  LLM_PROVIDER=vllm uv run python -m llmops_recap.evaluation.evaluate --variant v2 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
+  ```
+
+  Sem GPU / API externa (alternativa), sem nenhum container:
+
+  ```bash
+  LLM_PROVIDER=openai uv run python -m llmops_recap.evaluation.evaluate --variant v2 --qdrant memory --mlflow-uri sqlite:///runtime/mlflow.db
+  ```
+
+- Com `openai` ou `gemini` sem chave, a avaliação roda só o retrieval (hit@k) e marca
+  `judge_skipped`: é o que acontece no CI de um fork sem secret (etapa 10).

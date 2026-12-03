@@ -6,8 +6,10 @@
 
 Serving de modelos pesados (vLLM).
 
-> **Sem GPU NVIDIA?** Esta etapa é para **assistir** na tela do monitor. O script detecta a
-> falta de GPU, explica o que seria mostrado e sai sem erro.
+> **Caminho padrão: RTX 4090** (`make up-gpu`), em que todos os comandos abaixo rodam de
+> verdade. **Sem GPU NVIDIA?** Esta etapa é para **assistir** na tela do monitor; no fim dos
+> comandos há a alternativa que você pode rodar: a mesma chamada de chat na API externa,
+> para ver que o formato é idêntico.
 
 ## Conceito em 3 parágrafos
 
@@ -31,7 +33,14 @@ configuração, não de reescrita.
 
 ## Comandos (na mão)
 
-Pré-requisito: `make up-gpu` (o vLLM sobe em `http://localhost:8001/v1`, API da OpenAI).
+### Com GPU (padrão, RTX 4090)
+
+Pré-requisito: a stack com vLLM (ele sobe em `http://localhost:8001/v1`, API da OpenAI). Com
+o `.env` padrão (`LLM_PROVIDER=vllm`), o RAG inteiro já está respondendo com este modelo.
+
+```bash
+make up-gpu
+```
 
 1. A GPU e quanto o vLLM reservou dela:
 
@@ -63,9 +72,47 @@ Pré-requisito: `make up-gpu` (o vLLM sobe em `http://localhost:8001/v1`, API da
    ```
 
    O script repete os passos 1 e 2 e oferece a ferramenta `set_gateway_config` ao modelo.
+   Ele sempre fala com o vLLM (`VLLM_BASE_URL` do `.env`), qualquer que seja o
+   `LLM_PROVIDER`.
 
-**Atalho / plano B:** `make etapa-07` roda o passo 4. Sem GPU, o script avisa e sai: assista
-na tela do monitor.
+5. Se o vLLM não respondeu, veja se o serviço está `healthy` e o que o log diz (o primeiro
+   start baixa ~5,5 GB de pesos):
+
+   ```bash
+   docker compose -f compose.yaml -f compose.gpu.yaml ps vllm
+   docker compose -f compose.yaml -f compose.gpu.yaml logs vllm
+   ```
+
+**Atalho / plano B:** roda o passo 4.
+
+```bash
+make etapa-07
+```
+
+### Sem GPU / API externa (alternativa)
+
+Sem GPU não há vLLM: o `scripts/etapa_07.py` (e o `make etapa-07`) detecta isso, explica o
+que seria mostrado e sai sem erro. Assista os passos 1 a 4 na tela do monitor. O que dá para
+rodar é o ponto de LLMOps da etapa: a **mesma** requisição do passo 3, com o mesmo corpo
+JSON, mandada para o provider de nuvem. Mudam só a URL, a chave e o nome do modelo.
+
+Com OpenAI (a chave sai do `.env` para a variável do terminal, sem aparecer na tela):
+
+```bash
+export OPENAI_API_KEY=$(grep '^OPENAI_API_KEY=' .env | cut -d= -f2-)
+curl -s https://api.openai.com/v1/chat/completions -H "Content-Type: application/json"   -H "Authorization: Bearer $OPENAI_API_KEY"   -d '{"model": "gpt-4.1-mini", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}], "max_tokens": 80}'
+```
+
+Com Gemini (endpoint compatível com a OpenAI, o mesmo que o projeto usa em
+`src/llmops_recap/llm.py`):
+
+```bash
+export GEMINI_API_KEY=$(grep '^GEMINI_API_KEY=' .env | cut -d= -f2-)
+curl -s https://generativelanguage.googleapis.com/v1beta/openai/chat/completions   -H "Content-Type: application/json" -H "Authorization: Bearer $GEMINI_API_KEY"   -d '{"model": "gemini-2.5-flash", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}]}'
+```
+
+Observe: o mesmo formato `chat.completion` do vLLM (`choices[0].message.content` e
+`usage`). É por isso que, no projeto, trocar de provider é só mudar `LLM_PROVIDER`.
 
 ## O que observar
 
@@ -96,8 +143,23 @@ produção decidiria isso?
 
 ## Para ir além
 
-- Ponha só a v2 do RAG no modelo local e mantenha a v1 na nuvem:
-  `RAG_V2_LLM_PROVIDER=vllm make up-gpu`. Depois compare as duas na etapa 08.
+- Com GPU, ponha só a v2 do RAG no modelo local e mantenha a v1 na nuvem, para o canary da
+  etapa 08 comparar dois LLMs. O `.env` fica com o provider de nuvem e a chave (a v1 usa
+  esse), e só a v2 é sobrescrita pela variável `RAG_V2_LLM_PROVIDER` do `compose.gpu.yaml`:
+
+  ```dotenv
+  LLM_PROVIDER=openai
+  OPENAI_API_KEY=sua-chave-openai
+  ```
+
+  ```bash
+  RAG_V2_LLM_PROVIDER=vllm make up-gpu
+  ```
+
 - Escolha o Qwen do vLLM no Open WebUI (http://localhost:3000) e converse direto com ele.
-- Veja as métricas Prometheus do vLLM em http://localhost:8001/metrics (tokens por
-  segundo, uso do KV cache, fila de requisições).
+- Veja as métricas Prometheus do vLLM (tokens por segundo, uso do KV cache, fila de
+  requisições):
+
+  ```bash
+  curl -s http://localhost:8001/metrics | grep '^vllm:'
+  ```

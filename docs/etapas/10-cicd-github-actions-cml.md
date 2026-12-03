@@ -30,8 +30,16 @@ mesmo remote DVC público do setup: para o CI, o `dvc pull` é igual ao de qualq
 
 ## Comandos (na mão)
 
-Nada aqui precisa de serviço nem de chave. O passo 1 usa os `reports/metrics_v*.json` da
-etapa 04.
+Nada aqui precisa de serviço, GPU nem chave. O passo 1 usa os `reports/metrics_v*.json` da
+etapa 04, e por isso carrega o LLM que respondeu lá: com GPU (padrão), o Qwen local; na
+alternativa sem GPU, a OpenAI ou o Gemini. O baseline commitado é do `gpt-4.1-mini`. O
+hit@k compara bem nos dois casos; com as notas do Qwen, um ⚠️ em faithfulness, relevance
+ou recusa pode ser só a troca de modelo, não uma piora do prompt (o campo `provider` de
+cada JSON diz qual foi).
+
+O CI, por outro lado, **não tem GPU**: o job `eval` sempre avalia com o provider de nuvem
+cujo secret existir (`OPENAI_API_KEY` primeiro, depois `GEMINI_API_KEY`), e sem nenhum
+secret roda só o retrieval.
 
 1. Gere localmente o mesmo relatório que o CML comenta no PR:
 
@@ -60,17 +68,33 @@ etapa 04.
    gh pr view --comments
    ```
 
-4. Opcional: cadastre a chave como secret do fork, para o judge rodar no CI (sem ela, o
-   relatório diz "Judge pulado" e o job não falha):
+4. Opcional: cadastre uma chave de nuvem como secret do fork, para o judge rodar no CI
+   (sem ela, o relatório diz "Judge pulado" e o job não falha). Aqui não existe caminho
+   com GPU: o runner do GitHub não tem placa, então o vLLM do seu `.env` não serve. Com
+   OpenAI (o CI usa esta se as duas existirem):
 
    ```bash
    gh secret set OPENAI_API_KEY --repo <seu-usuario>/ceia-ufg-llmops-practice
    ```
 
-**Visão guiada (opcional):** `uv run python scripts/etapa_10.py` explica o fluxo, gera o
-relatório do passo 1 e imprime estes comandos.
+   Ou com Gemini:
 
-**Atalho / plano B:** `make etapa-10` roda essa visão guiada.
+   ```bash
+   gh secret set GEMINI_API_KEY --repo <seu-usuario>/ceia-ufg-llmops-practice
+   ```
+
+**Visão guiada (opcional):** explica o fluxo, gera o relatório do passo 1 e imprime estes
+comandos.
+
+```bash
+uv run python scripts/etapa_10.py
+```
+
+**Atalho / plano B:** roda essa visão guiada.
+
+```bash
+make etapa-10
+```
 
 ## O que observar
 
@@ -99,7 +123,11 @@ vale o ganho em recusa?
 ## Para ir além
 
 - Faça o PR de verdade no seu fork e veja o comentário aparecer.
-- Rode no seu terminal o que o job `test` roda: `uv run ruff check .` e
-  `uv run pytest -m "not integration"`.
+- Rode no seu terminal o que o job `test` roda (sem GPU, chave nem serviço):
+
+  ```bash
+  uv run ruff check .
+  uv run pytest -m "not integration"
+  ```
 - Leia a doc do CML que está no corpus (`data/corpus/raw/v1/cml/readme.md`) e pergunte ao
   RAG como publicar um gráfico no comentário.

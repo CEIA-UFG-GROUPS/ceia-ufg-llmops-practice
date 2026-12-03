@@ -15,7 +15,8 @@ localhost:8080 ─▶ nó kind :80 ─▶ ingress-nginx ─┬─▶ Service rag
 - Docker sem sudo, [`kind` v0.33.0](https://kind.sigs.k8s.io/) e `kubectl` no PATH.
 - `make setup` já rodado: imagem `llmops-recap-app:0.1.0`, `data/index/embeddings.parquet`
   (DVC) e o BGE-M3 no cache do Hugging Face do host.
-- `.env` com o provider e a chave (`cp .env.example .env`).
+- `.env` com um provider de nuvem e a chave (`LLM_PROVIDER=openai` ou `gemini`): o cluster
+  não tem vLLM, então o padrão da aula (`LLM_PROVIDER=vllm`) aqui responde 503.
 - Memória: cada pod do RAG carrega o BGE-M3 em CPU (pede 2 GiB, limite 4 GiB).
 
 ## Comandos

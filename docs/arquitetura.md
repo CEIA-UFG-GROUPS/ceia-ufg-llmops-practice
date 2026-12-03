@@ -122,15 +122,23 @@ prompt local; sem Feast, sem rerank; sem chave de API, HTTP 503 com mensagem cla
 ### LLM
 
 Um único client `openai.OpenAI` (`src/llmops_recap/llm.py`) fala com os três providers,
-escolhidos por `LLM_PROVIDER`:
+escolhidos por `LLM_PROVIDER`. O padrão da aula (o valor do `.env.example`) é `vllm`, na
+máquina com RTX 4090 e `make up-gpu`; `openai` e `gemini` são a alternativa sem GPU, com
+`make up` e chave:
 
 | `LLM_PROVIDER` | Endpoint | Modelo padrão |
 |---|---|---|
-| `openai` | API da OpenAI | `gpt-4.1-mini` |
-| `gemini` | endpoint compatível com OpenAI do Gemini | `gemini-2.5-flash` |
-| `vllm` | `http://localhost:8001/v1` no host, `http://vllm:8000/v1` nos containers | `Qwen/Qwen2.5-7B-Instruct-AWQ` |
+| `vllm` (padrão, RTX 4090) | `http://localhost:8001/v1` no host, `http://vllm:8000/v1` nos containers | `Qwen/Qwen2.5-7B-Instruct-AWQ` |
+| `openai` (alternativa) | API da OpenAI | `gpt-4.1-mini` |
+| `gemini` (alternativa) | endpoint compatível com OpenAI do Gemini | `gemini-2.5-flash` |
 
-`LLM_MODEL` e `JUDGE_MODEL` no `.env` sobrescrevem os padrões (`src/llmops_recap/config.py`).
+`LLM_MODEL` e `JUDGE_MODEL` no `.env` sobrescrevem os modelos padrão
+(`src/llmops_recap/config.py`); o juiz da avaliação usa sempre o mesmo `LLM_PROVIDER`. Os
+containers `rag-v1` e `rag-v2` leem o `LLM_PROVIDER` do `.env` quando são criados; com GPU, a
+variável `RAG_V2_LLM_PROVIDER` (só no `compose.gpu.yaml`) troca o provider apenas da v2. Os
+comandos que rodam no host (avaliação da etapa 04) leem o `.env` a cada execução. O CI não
+tem GPU e escolhe `openai` ou `gemini` pelos secrets; o cluster kind do bônus também não
+tem vLLM e precisa de um provider de nuvem.
 
 ### CI
 
