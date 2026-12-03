@@ -30,27 +30,83 @@ uma linha em `runtime/logs/requests.jsonl` com variante, tópico, `top_score`, l
 status, que é a matéria-prima da etapa 09. O gateway também fala a API da OpenAI (modelo
 `mlops-rag`), e é assim que o Open WebUI conversa com o RAG.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-08
-```
+Pré-requisito: a stack no ar (`make up`), gateway em http://localhost:8000. Cada pergunta
+custa uma chamada ao LLM (no shadow, duas).
 
-Roda `scripts/etapa_08.py` contra o gateway em http://localhost:8000. Faz ~56 chamadas ao
-LLM (cada pergunta custa uma; no shadow, duas) e restaura a configuração original no fim.
+1. Veja a configuração atual do gateway:
+
+   ```bash
+   curl -s localhost:8000/admin/config
+   ```
+
+   Observe: `{"mode":"canary","canary_weight":10,"active":"v1"}` (o padrão do `.env`).
+
+2. **Canary**: suba o peso da v2 para 50% e mande 10 perguntas, contando quem respondeu
+   (header `X-Variant`):
+
+   ```bash
+   curl -s -X PUT localhost:8000/admin/config -H "Content-Type: application/json" \
+     -d '{"mode": "canary", "canary_weight": 50}'
+   for i in $(seq 10); do
+     curl -s -o /dev/null -D - -X POST localhost:8000/ask -H "Content-Type: application/json" \
+       -d '{"question": "O que é DVC e para que serve?"}' | grep -i '^x-variant'
+   done | sort | uniq -c
+   ```
+
+   Observe: algo perto de 5 × v1 e 5 × v2, mas raramente exato: o peso é uma
+   probabilidade sorteada a cada requisição, não uma cota.
+
+3. **Blue-green** e **shadow**: troque tudo para a v2 de uma vez; depois deixe a v1
+   respondendo e a v2 recebendo uma cópia.
+
+   ```bash
+   curl -s -X PUT localhost:8000/admin/config -H "Content-Type: application/json" \
+     -d '{"mode": "blue_green", "active": "v2"}'
+   curl -s -X PUT localhost:8000/admin/config -H "Content-Type: application/json" \
+     -d '{"mode": "shadow", "active": "v1"}'
+   curl -s -X POST localhost:8000/ask -H "Content-Type: application/json" \
+     -d '{"question": "Como funciona um deploy canary?"}' -o /dev/null -w '%{http_code}\n'
+   sleep 20; tail -n 2 runtime/logs/requests.jsonl
+   ```
+
+   Observe: nas duas últimas linhas do log, a mesma pergunta respondida pela v1
+   (`is_shadow` false) e copiada para a v2 (`is_shadow` true). Compare `top_score`,
+   `latency_ms` e `status`. Se a cópia ainda não apareceu, rode o `tail` de novo. Com `jq`
+   instalado, fica mais legível:
+   `tail -n 2 runtime/logs/requests.jsonl | jq -c '{variant, is_shadow, top_score, status}'`.
+
+4. A validação: um peso impossível é recusado e a configuração não muda.
+
+   ```bash
+   curl -s -X PUT localhost:8000/admin/config -H "Content-Type: application/json" \
+     -d '{"canary_weight": 150}' -w '\nHTTP %{http_code}\n'
+   ```
+
+   Observe: `HTTP 422` com o erro do campo `canary_weight`.
+
+5. Volte ao estado inicial:
+
+   ```bash
+   curl -s -X PUT localhost:8000/admin/config -H "Content-Type: application/json" \
+     -d '{"mode": "canary", "canary_weight": 10, "active": "v1"}'
+   ```
+
+**Visão guiada (opcional):** `uv run python scripts/etapa_08.py` faz a sequência completa
+(histogramas com 20 perguntas a 10% e 50%, blue-green 5 × 5, shadow com 3 perguntas) e
+restaura a configuração original no fim (~56 chamadas ao LLM).
+
+**Atalho / plano B:** `make etapa-08` roda essa visão guiada.
 
 ## O que observar
 
-- **Seção 1**: a configuração inicial, `{'mode': 'canary', 'canary_weight': 10, 'active': 'v1'}`.
-- **Seções 2 e 3 (canary)**: os `PUT /admin/config` e o histograma de `X-Variant` em 20
-  perguntas, com 10% e depois 50%. Com 20 amostras a proporção oscila: o peso é uma
-  probabilidade, não uma cota.
-- **Seção 4 (blue-green)**: 5 de 5 na v1, a troca `active=v2`, 5 de 5 na v2.
-- **Seção 5 (shadow)**: 3 perguntas respondidas pela v1 e, alguns segundos depois, as
-  cópias da v2 aparecendo no log com `shadow True`. Compare `top_score` e `status` das
-  duas.
-- **Seção 6**: a configuração original restaurada.
-- Ao vivo, no Swagger do gateway (http://localhost:8000/docs): `GET /admin/config` e um
+- O `PUT /admin/config` devolvendo a configuração nova inteira: a mudança vale na próxima
+  requisição, sem reiniciar nada.
+- Com 10 amostras a proporção do canary oscila; o blue-green manda 100% para `active`.
+- O shadow aparece no log alguns segundos **depois** da resposta principal (ele roda em
+  background, com timeout próprio de 30 s).
+- O mesmo pelo Swagger do gateway (http://localhost:8000/docs): `GET /admin/config` e um
   `PUT /admin/config` com `{"canary_weight": 150}` → 422.
 
 ## Onde está no código

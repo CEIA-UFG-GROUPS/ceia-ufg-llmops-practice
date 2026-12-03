@@ -26,21 +26,50 @@ registrar um prompt novo e mover um alias, com histórico, em vez de editar uma 
 perdida no código. Se o MLflow estiver fora, o RAG usa o fallback local de
 `src/llmops_recap/rag/prompts.py` e continua respondendo.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-05
-```
+Pré-requisito: MLflow no ar (`make up`) e a etapa 03 feita. Nada aqui chama o LLM.
 
-Roda `scripts/etapa_05.py`: lê o Registry do MLflow (não chama o LLM).
+1. Pergunte ao registry, pela API REST do MLflow, qual versão está por trás do alias
+   `champion` (é o que o RAG resolve ao carregar `models:/topic-classifier@champion`):
+
+   ```bash
+   curl -s "http://localhost:5000/api/2.0/mlflow/registered-models/alias?name=topic-classifier&alias=champion"
+   ```
+
+   Observe: `"version"`, o `run_id` do treino que gerou o modelo e `"aliases": ["champion"]`.
+
+2. Liste o modelo registrado com todos os aliases:
+
+   ```bash
+   curl -s "http://localhost:5000/api/2.0/mlflow/registered-models/get?name=topic-classifier"
+   ```
+
+3. O prompt também é um artefato do registry: resolva o alias `rag-v2` do prompt
+   `rag-system`:
+
+   ```bash
+   curl -s "http://localhost:5000/api/2.0/mlflow/registered-models/alias?name=rag-system&alias=rag-v2"
+   ```
+
+   Observe: a versão do prompt e as tags (`variant`, `mlflow.prompt.text` com o template).
+
+4. A visão de tudo junto (tabela de versões com `accuracy` e `fairness_gap`, e o texto dos
+   dois prompts):
+
+   ```bash
+   uv run python scripts/etapa_05.py
+   ```
+
+**Atalho / plano B:** `make etapa-05` roda o passo 4.
 
 ## O que observar
 
-- **Seção 1**: a tabela de versões do `topic-classifier` com `accuracy` (~0,857),
+- Passo 4, **seção 1**: a tabela de versões do `topic-classifier` com `accuracy` (~0,857),
   `fairness_gap` (0,400) e qual versão tem o alias `champion` (a do bootstrap e a da etapa
   03; o alias está na mais recente).
 - A linha "O RAG carrega models:/topic-classifier@champion -> versão N".
-- **Seção 2**: as versões do prompt `rag-system`, os aliases `rag-v1`/`rag-v2` e o texto de
+- Passo 4, **seção 2**: as versões do prompt `rag-system`, os aliases `rag-v1`/`rag-v2` e o texto de
   cada template (repare nas regras de citação e de recusa do v2).
 - **MLflow** (http://localhost:5000): aba **Models** → `topic-classifier` (versões e
   aliases) e aba **Prompts** → `rag-system`.
@@ -65,5 +94,5 @@ rollback do classificador em menos de um minuto?
 - Na UI do MLflow, mova o alias `champion` para uma versão anterior e reinicie um RAG:
   `docker compose restart rag-v1`.
 - Registre um prompt v2 diferente editando `PROMPTS["v2"]` em
-  `src/llmops_recap/rag/prompts.py` e rodando `make etapa-03` (o flow de treino registra os
+  `src/llmops_recap/rag/prompts.py` e rodando o flow de treino da etapa 03 (ele registra os
   prompts; um template idêntico não gera versão nova).

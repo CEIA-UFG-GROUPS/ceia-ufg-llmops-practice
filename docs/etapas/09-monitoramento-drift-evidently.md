@@ -27,26 +27,61 @@ uma janela de **referência** com perguntas sobre a documentação indexada e um
 **atual** com perguntas sobre Terraform, Spark, LangChain, Airflow, Kafka, dbt (nada disso
 está no corpus).
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-09
-```
+Pré-requisito: a stack no ar (`make up`), com o gateway gravando o log em
+`runtime/logs/requests.jsonl`. Cada pergunta custa uma chamada ao LLM.
 
-Roda `scripts/etapa_09.py`: 40 perguntas de referência + 40 fora do corpus pelo gateway
-(80 chamadas ao LLM) e o relatório do Evidently. Para encurtar: `TRAFFIC_N=20 make etapa-09`
-(o mínimo é 10 requisições válidas por janela).
+1. Tráfego de **referência**: 40 perguntas sobre a documentação indexada, com a tag
+   `reference` (header `X-Traffic-Tag`, gravado no log como `traffic_tag`):
+
+   ```bash
+   uv run python -m llmops_recap.monitoring.traffic \
+     --questions data/traffic/reference_questions.jsonl --n 40 --tag reference
+   ```
+
+   Observe: o contador `[reference] 40/40 enviadas, 40 com HTTP 200`.
+
+2. Tráfego **atual**, com drift: 40 perguntas fora do corpus (Terraform, Spark, LangChain,
+   Airflow, Kafka, dbt), com a tag `current`:
+
+   ```bash
+   uv run python -m llmops_recap.monitoring.traffic \
+     --questions data/traffic/drift_questions.jsonl --n 40 --tag current
+   ```
+
+3. Olhe uma linha do log: é tudo o que o monitoramento tem.
+
+   ```bash
+   tail -n 1 runtime/logs/requests.jsonl
+   ```
+
+   Observe: `topic`, `question_len`, `top_score`, `latency_ms`, `status` e
+   `"traffic_tag": "current"`.
+
+4. Compare as duas janelas com o Evidently e gere o relatório HTML:
+
+   ```bash
+   uv run python -m llmops_recap.monitoring.drift --out reports/drift.html
+   ```
+
+   Observe: `DRIFT DETECTADO; colunas com drift: topic, top_score` (as esperadas).
+   `question_len` e `latency_ms` podem ou não aparecer. Depois abra `reports/drift.html` no
+   navegador (`xdg-open reports/drift.html`).
+
+Para encurtar, use `--n 20` nos passos 1 e 2 (o mínimo é 10 requisições válidas por janela).
+
+**Visão guiada (opcional):** `uv run python scripts/etapa_09.py` faz os passos 1, 2 e 4 de
+uma vez (`TRAFFIC_N=20` encurta).
+
+**Atalho / plano B:** `make etapa-09` roda essa visão guiada.
 
 ## O que observar
 
-- **Seções 1 e 2**: o tráfego sendo enviado com as tags `reference` e `current` (header
-  `X-Traffic-Tag`, gravado no log como `traffic_tag`).
-- **Seção 3**: `Resultado: DRIFT DETECTADO` com `Colunas com drift: topic, top_score` (as
-  esperadas). `question_len` e `latency_ms` podem ou não aparecer.
-- Abra `reports/drift.html` no navegador (o script imprime o caminho completo): veja, por
-  coluna, as distribuições sobrepostas de referência e atual e o teste usado.
-- Abra também `runtime/logs/requests.jsonl` e olhe uma linha: é tudo o que o monitoramento
-  tem.
+- No relatório, por coluna, as distribuições sobrepostas de referência e atual e o teste
+  usado. Na coluna `top_score`, a janela atual fica bem mais baixa: o retrieval não acha
+  nada parecido.
+- O log acumula execuções anteriores com as mesmas tags: rodar de novo soma amostras.
 
 **Cuidado ao interpretar:** o teste de `topic` é sensível. Com poucas dezenas de amostras e
 13 categorias, até duas amostras aleatórias do **mesmo** tráfego podem acusar drift em
@@ -72,10 +107,8 @@ que todo mundo ignora?
 
 ## Para ir além
 
-- Gere o relatório de novo, sem mandar tráfego:
-  `uv run python -m llmops_recap.monitoring.drift --out reports/drift.html`.
 - Teste o falso positivo: mande dois lotes de tráfego de referência com tags diferentes
-  (`python -m llmops_recap.monitoring.traffic --tag ref-a ...` e `--tag ref-b`) e compare
-  com `--reference-tag ref-a --current-tag ref-b`.
+  (o passo 1 com `--tag ref-a` e de novo com `--tag ref-b --seed 1`) e compare com
+  `uv run python -m llmops_recap.monitoring.drift --reference-tag ref-a --current-tag ref-b`.
 - O log acumula execuções anteriores com as mesmas tags; `make reset` apaga o log (e os
   volumes).

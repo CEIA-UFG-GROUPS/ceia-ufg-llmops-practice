@@ -10,7 +10,7 @@ RAG v2, gateway, servidor MCP e os jobs de bootstrap. A orquestração local é 
 ```mermaid
 flowchart TB
     subgraph host["Host (seu terminal)"]
-        make["make etapa-NN<br/>scripts/etapa_*.py"]
+        make["comandos das etapas<br/>(dvc, feast, curl, uv run ...)"]
         data[("data/ (DVC)<br/>corpus, índice, golden set")]
     end
 

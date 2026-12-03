@@ -28,26 +28,54 @@ repositório original o token é só leitura, então abra o PR contra a `main` d
 (o resumo do job mostra o relatório de qualquer forma). E os dados da avaliação vêm do
 mesmo remote DVC público do setup: para o CI, o `dvc pull` é igual ao de qualquer aluno.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-10
-```
+Nada aqui precisa de serviço nem de chave. O passo 1 usa os `reports/metrics_v*.json` da
+etapa 04.
 
-Roda `scripts/etapa_10.py`: explica o fluxo, gera **localmente** o mesmo relatório que o
-CML comentaria (a partir dos `reports/metrics_v*.json` da etapa 04) e imprime os comandos
-do PR. Não precisa de serviço, rede nem chave.
+1. Gere localmente o mesmo relatório que o CML comenta no PR:
+
+   ```bash
+   uv run python scripts/cml_report.py --baseline reports/baseline_metrics.json \
+     --current reports/metrics_v1.json --current reports/metrics_v2.json
+   ```
+
+   Observe: uma tabela markdown por variante, baseline × PR, com Δ e ✅ ou ⚠️.
+
+2. No seu fork, crie uma branch, mude o prompt v2 e abra o PR **contra a `main` do seu
+   fork** (edite `PROMPTS["v2"]` em `src/llmops_recap/rag/prompts.py` entre o primeiro e o
+   segundo comando):
+
+   ```bash
+   git checkout -b exp/prompt-v2
+   git commit -am "feat: tweak prompt v2"
+   git push -u origin exp/prompt-v2
+   gh pr create --fill --base main --repo <seu-usuario>/ceia-ufg-llmops-practice
+   ```
+
+3. Acompanhe os jobs `test` e `eval` e leia o comentário do CML:
+
+   ```bash
+   gh pr checks --watch
+   gh pr view --comments
+   ```
+
+4. Opcional: cadastre a chave como secret do fork, para o judge rodar no CI (sem ela, o
+   relatório diz "Judge pulado" e o job não falha):
+
+   ```bash
+   gh secret set OPENAI_API_KEY --repo <seu-usuario>/ceia-ufg-llmops-practice
+   ```
+
+**Visão guiada (opcional):** `uv run python scripts/etapa_10.py` explica o fluxo, gera o
+relatório do passo 1 e imprime estes comandos.
+
+**Atalho / plano B:** `make etapa-10` roda essa visão guiada.
 
 ## O que observar
 
-- **Seção 1**: o fluxo fork → PR → Actions → comentário.
-- **Seção 2**: a tabela markdown com baseline × PR para v1 e v2 (hit@k, faithfulness,
-  relevance, refusal accuracy, cada variante contra o seu baseline), com Δ e ✅ ou ⚠️. Sem a
-  etapa 04, o script explica como gerar as métricas.
-- **Seção 3**: os comandos para abrir o PR:
-  `git checkout -b exp/prompt-v2`, editar `PROMPTS['v2']`, commit, push e
-  `gh pr create --repo <seu-usuario>/<seu-fork> --base main`.
-- **Seção 4**: como cadastrar o secret `OPENAI_API_KEY` (ou `GEMINI_API_KEY`) no fork.
+- A tabela do passo 1: hit@k, faithfulness, relevance e refusal accuracy, cada variante
+  contra o seu baseline. Sem a etapa 04, faltam os `metrics_v*.json`: use a tela do monitor.
 - No GitHub (tela do monitor): a aba **Actions** do PR, os dois jobs e o comentário do CML.
 
 ## Onde está no código
@@ -71,7 +99,7 @@ vale o ganho em recusa?
 ## Para ir além
 
 - Faça o PR de verdade no seu fork e veja o comentário aparecer.
-- Rode o relatório à mão:
-  `uv run python scripts/cml_report.py --baseline reports/baseline_metrics.json --current reports/metrics_v1.json`.
+- Rode no seu terminal o que o job `test` roda: `uv run ruff check .` e
+  `uv run pytest -m "not integration"`.
 - Leia a doc do CML que está no corpus (`data/corpus/raw/v1/cml/readme.md`) e pergunte ao
   RAG como publicar um gráfico no comentário.

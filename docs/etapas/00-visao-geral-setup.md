@@ -37,6 +37,30 @@ Roda o `make doctor`, mostra o estado dos containers e imprime as URLs da stack.
 Pré-requisito: `make up` (ou `make up-gpu`) já rodou. Se ainda não, veja o
 [setup no README](../../README.md#setup-antes-da-aula).
 
+A infraestrutura (`setup`, `doctor`, `up`, `down`, `reset`, `ps`, `urls`) continua no
+`make`. A partir da etapa 01, cada página traz os **comandos na mão**: as ferramentas de
+verdade de cada tema (`dvc`, `feast`, `curl` na API do MLflow, do vLLM e do gateway...), e
+o `make etapa-NN` fica como atalho.
+
+### O que o `make up` faz por baixo
+
+São quatro chamadas ao `docker compose`, nesta ordem:
+
+```bash
+export APP_UID=$(id -u) APP_GID=$(id -g)   # containers com o seu usuário (bind mounts graváveis)
+mkdir -p runtime/logs
+docker compose up -d --wait qdrant mlflow prefect minio    # 1. infra, até ficar healthy
+docker compose --profile bootstrap run --rm minio-init     # 2. bucket `dvc` no MinIO
+docker compose --profile bootstrap run --rm bootstrap      # 3. indexa o corpus v1 e registra
+                                                           #    classificador e prompts no MLflow
+docker compose up -d --wait                                # 4. RAG v1/v2, gateway, MCP, Open WebUI
+```
+
+Com GPU (`make up-gpu`), troque `docker compose` por
+`docker compose -f compose.yaml -f compose.gpu.yaml` nas quatro linhas: entra o serviço
+`vllm`. Para ver o estado: `docker compose ps`; para os logs de um serviço:
+`docker compose logs gateway`.
+
 ## O que observar
 
 - O `doctor` termina com **"Tudo pronto para a aula"**. ❌ é crítico, ⚠️ é só aviso (sem

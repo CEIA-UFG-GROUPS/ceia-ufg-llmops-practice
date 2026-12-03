@@ -26,31 +26,68 @@ texto entre 50 e 2000 caracteres, `topic` dentro dos 13 slugs válidos e `lang` 
 Se uma expectativa falha, o pipeline para (etapa 03). E o próprio contrato tem testes em
 **Pytest**, que injetam dados ruins de propósito para provar que a validação pega o erro.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-01
-```
+1. Baixe os dados que este commit referencia (os ponteiros `.dvc` dizem quais bytes):
 
-Executa `uv run dvc pull`, os testes de `tests/validation` e `scripts/etapa_01.py`.
+   ```bash
+   uv run dvc pull
+   ```
 
-> Se o `dvc pull` falhar (sem rede ou Hugging Face fora do ar) mas os
-> dados já estiverem na máquina (o `make doctor` mostrou "Dados do DVC" ✅), rode o resto à
-> mão: `uv run pytest tests/validation -v && uv run python scripts/etapa_01.py`.
+   Observe: "Everything is up to date." se o `make setup` já baixou; senão, a lista de
+   arquivos vindo do remote `public`.
+
+2. Veja o que fica no git: só o ponteiro, com hash, tamanho e número de arquivos.
+
+   ```bash
+   cat data/corpus/raw/v1.dvc
+   ```
+
+   Observe: `md5: ...dir`, `size` e `nfiles: 24` (o `v2.dvc` tem 32).
+
+3. Confira se o que está no disco bate com os ponteiros e compare as duas versões:
+
+   ```bash
+   uv run dvc status
+   diff -rq data/corpus/raw/v1 data/corpus/raw/v2
+   ```
+
+   Observe: "Data and pipelines are up to date." no `dvc status`; no `diff`, os diretórios
+   novos (`vllm`, `feast`), `prefect/tasks.mdx` adicionado e `mcp/architecture.mdx`
+   modificado (além do manifesto e das procedências).
+
+4. Valide os chunks contra o contrato do Great Expectations:
+
+   ```bash
+   uv run python -m llmops_recap.validation.expectations
+   ```
+
+   Observe: `data/corpus/chunks.parquet: 251 chunks, 22 arquivos, 11 tópicos`, as 5
+   expectativas e **"Resultado: APROVADO"** (com dados ruins, sai com código 1 e nomeia a
+   coluna).
+
+5. Rode os testes que provam que o contrato pega dado ruim:
+
+   ```bash
+   uv run pytest tests/validation -v
+   ```
+
+   Observe: cada teste quebra os dados de um jeito e confere que a falha nomeia a coluna certa.
+
+> Se o `dvc pull` falhar (sem rede ou Hugging Face fora do ar) mas os dados já estiverem na
+> máquina (o `make doctor` mostrou "Dados do DVC" ✅), siga para o passo 2: os demais
+> comandos usam só os arquivos locais.
+
+**Visão guiada (opcional):** `uv run python scripts/etapa_01.py` imprime os ponteiros, o
+diff v1 → v2 com o tópico de cada arquivo e a validação, num relatório só.
+
+**Atalho / plano B:** `make etapa-01` roda `dvc pull`, os testes e a visão guiada.
 
 ## O que observar
 
-- **Pytest**: os testes de validação passando (cada um quebra os dados de um jeito e
-  confere que a falha nomeia a coluna certa).
-- **Seção 1**: os ponteiros `data/corpus/raw/v1.dvc` e `data/corpus/raw/v2.dvc`, com md5,
-  24 e 32 arquivos (os documentos mais o manifesto de tópicos e as procedências, como
-  `data/corpus/raw/v1/manifest.json`).
-- **Seção 2**: o diff v1 → v2 no estilo `dvc diff`: arquivos adicionados (vllm, feast,
-  `prefect/tasks.mdx`), modificado (`mcp/architecture.mdx`) e os tópicos novos
-  `feature-store` e `serving`.
-- **Seção 3**: `data/corpus/chunks.parquet` com 251 chunks, 22 arquivos, 11 tópicos; a lista
-  de expectativas e **"Resultado: APROVADO"**.
-- Abra `data/corpus/raw/v1.dvc` no editor: é só isso que está no git.
+- O ponteiro `data/corpus/raw/v1.dvc` aberto no editor: é só isso que está no git.
+- O diff v1 → v2 traz os tópicos novos `feature-store` (feast) e `serving` (vllm).
+- O contrato aprovado nos chunks reais e os testes reprovando dados quebrados de propósito.
 
 ## Onde está no código
 

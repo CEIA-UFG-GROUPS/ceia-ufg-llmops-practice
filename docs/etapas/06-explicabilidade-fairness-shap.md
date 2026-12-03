@@ -28,14 +28,26 @@ pior tópico. A acurácia geral é ~0,857, mas o gap é **0,40**: `dvc` acerta t
 fica bem para trás. Uma média alta esconde um grupo mal atendido, e é por isso que o gap é
 registrado no MLflow junto com a acurácia.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-06
-```
+Roda localmente, sem Docker, MLflow nem LLM.
 
-Roda `python -m llmops_recap.classifier.train --shap-png reports/shap_summary.png`
-(treina localmente, sem MLflow, e explica duas perguntas de exemplo).
+1. Treine o classificador, meça a acurácia por tópico, explique duas perguntas com SHAP e
+   salve o resumo global:
+
+   ```bash
+   uv run python -m llmops_recap.classifier.train --shap-png reports/shap_summary.png
+   ```
+
+   Observe: os números descritos abaixo, na ordem em que aparecem.
+
+2. Abra o gráfico gerado (ou abra o arquivo pelo editor):
+
+   ```bash
+   xdg-open reports/shap_summary.png
+   ```
+
+**Atalho / plano B:** `make etapa-06` roda o passo 1.
 
 ## O que observar
 

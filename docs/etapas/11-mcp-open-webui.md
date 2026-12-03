@@ -30,32 +30,59 @@ Qwen do vLLM), não o `mlops-rag`: o RAG responde perguntas, mas não chama ferr
 como toda ação passa pela mesma validação do gateway, pedir "150% de canary" pelo chat dá
 erro e nada muda. O LLM ganha poder, mas dentro dos limites que o sistema impõe.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-11
-```
+Pré-requisito: a stack no ar (`make up`), MCP em http://localhost:8765/mcp e Open WebUI em
+http://localhost:3000.
 
-Roda `scripts/etapa_11.py`: conecta ao servidor MCP como qualquer cliente, lista as tools,
-chama duas delas e imprime o passo a passo do Open WebUI. Não chama o LLM.
+1. Conecte ao servidor MCP como qualquer cliente: liste as tools e chame duas delas
+   (`get_gateway_config` e `get_model_version`). Não chama o LLM.
+
+   ```bash
+   uv run python scripts/etapa_11.py
+   ```
+
+   Observe: as 6 tools com seus parâmetros, por exemplo
+   `set_gateway_config(mode, canary_weight, active)` e `search_docs(query, k, topic)`.
+
+2. O lado do Open WebUI que fala com o RAG: o gateway imita a API da OpenAI.
+
+   ```bash
+   curl -s localhost:8000/v1/models
+   curl -s localhost:8000/v1/chat/completions -H "Content-Type: application/json" \
+     -d '{"model": "mlops-rag", "messages": [{"role": "user", "content": "O que é DVC?"}]}'
+   ```
+
+   Observe: o modelo `mlops-rag` e uma resposta no formato `chat.completion`, com a
+   `variant` que respondeu e as fontes numeradas no fim do texto.
+
+3. No Open WebUI (http://localhost:3000, sem login):
+   1. escolha um modelo do provider (`gpt-4.1-mini`, `gemini-2.5-flash` ou, com GPU, o
+      Qwen do vLLM), não o `mlops-rag`;
+   2. no campo de mensagem, ative o servidor de ferramentas **LLMOps Recap** (as tools
+      aparecem como `llmops_ask`, `llmops_set_gateway_config` etc.);
+   3. recomendado: em Controles do chat → Parâmetros avançados, **Function Calling: Native**;
+   4. envie "Coloque 50% de canary e me diga qual a versão champion do classificador";
+   5. veja o modelo chamar `set_gateway_config` e `get_model_version` e responder.
+
+4. Confira o efeito real da tool no gateway:
+
+   ```bash
+   curl -s localhost:8000/admin/config
+   ```
+
+   Observe: `canary_weight` 50. Depois peça no chat "coloque 150% de canary": a tool devolve
+   erro e este mesmo `curl` mostra que nada mudou.
+
+**Atalho / plano B:** `make etapa-11` roda o passo 1.
 
 ## O que observar
 
-- **Seção 1**: as 6 tools com seus parâmetros, por exemplo
-  `set_gateway_config(mode, canary_weight, active)` e `search_docs(query, k, topic)`.
-- **Seção 2**: `get_gateway_config` devolvendo a configuração atual.
-- **Seção 3**: `get_model_version` com a versão `champion` do `topic-classifier`.
-- **Seção 4**, no Open WebUI (http://localhost:3000, sem login):
-  1. escolha um modelo do provider;
-  2. no campo de mensagem, ative o servidor de ferramentas **LLMOps Recap** (as tools
-     aparecem como `llmops_ask`, `llmops_set_gateway_config` etc.);
-  3. recomendado: em Controles do chat → Parâmetros avançados, **Function Calling: Native**;
-  4. envie "Coloque 50% de canary e me diga qual a versão champion do classificador";
-  5. veja o modelo chamar `set_gateway_config` e `get_model_version` e responder;
-  6. confira o efeito real: `curl localhost:8000/admin/config` mostra `canary_weight` 50;
-  7. peça "coloque 150% de canary": a tool devolve erro e a configuração não muda.
+- No passo 1, `get_gateway_config` devolvendo a configuração atual e `get_model_version`
+  com a versão `champion` do `topic-classifier`.
+- No chat, a chamada das tools aparece na conversa antes da resposta do modelo.
 - Bônus: troque para o modelo `mlops-rag` e pergunte "O que é DVC?": a resposta vem do RAG,
-  com as fontes numeradas.
+  com as fontes numeradas (é o mesmo `POST /v1/chat/completions` do passo 2).
 
 ## Onde está no código
 
@@ -79,6 +106,22 @@ servidor MCP, no gateway ou no cliente?
 ## Para ir além
 
 - Conecte outro cliente MCP (Claude Desktop, VS Code, Cursor) a http://localhost:8765/mcp.
+- Fale MCP "na unha": o protocolo é JSON-RPC sobre HTTP. O `initialize` devolve um
+  `mcp-session-id`, que vai nas chamadas seguintes:
+
+  ```bash
+  H=(-H "Content-Type: application/json" -H "Accept: application/json, text/event-stream")
+  SID=$(curl -s -D - -o /dev/null "${H[@]}" localhost:8765/mcp \
+    -d '{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "curl", "version": "0"}}}' \
+    | grep -i '^mcp-session-id' | cut -d' ' -f2 | tr -d '\r')
+  curl -s "${H[@]}" -H "Mcp-Session-Id: $SID" localhost:8765/mcp \
+    -d '{"jsonrpc": "2.0", "method": "notifications/initialized"}'
+  curl -s "${H[@]}" -H "Mcp-Session-Id: $SID" localhost:8765/mcp \
+    -d '{"jsonrpc": "2.0", "id": 2, "method": "tools/list"}'
+  ```
+
+  A resposta do `tools/list` vem como evento SSE (`event: message` / `data: {...}`), com o
+  nome, a descrição e o `inputSchema` de cada uma das 6 tools.
 - Peça no chat "liste os últimos runs de avaliação e compare v1 e v2" (`list_runs`) ou
   "busque na documentação como o DVC usa remotes" (`search_docs`).
 - Escreva uma tool nova em `src/llmops_recap/mcp_server/server.py` (por exemplo, devolver o

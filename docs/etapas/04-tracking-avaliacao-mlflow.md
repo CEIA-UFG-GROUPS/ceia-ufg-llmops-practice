@@ -30,15 +30,35 @@ das recusas** (v1: 0%), mas a relevância cai de 5,0 para 4,72, porque nas pergu
 precisam juntar **duas** docs ela às vezes prefere recusar ou responder pela metade. Não
 existe "melhor" sem dizer para quê.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-04
-```
-
-Roda o flow `avaliacao-rag` para a v1 e para a v2. Cada variante faz ~96 chamadas ao LLM
-(48 respostas + 48 julgamentos): leva alguns minutos. Bom momento para explicar as métricas
+Pré-requisito: a stack no ar (`make up`). Cada variante faz ~96 chamadas ao LLM (48
+respostas + 48 julgamentos): leva alguns minutos. Bom momento para explicar as métricas
 enquanto roda.
+
+1. Mesmo terminal da etapa 03? O `PREFECT_API_URL` já está definido. Senão:
+
+   ```bash
+   export PREFECT_API_URL=http://localhost:4200/api
+   ```
+
+2. Avalie a variante v1 e depois a v2 (o mesmo flow `avaliacao-rag`, mudando só `--variant`):
+
+   ```bash
+   uv run python -m llmops_recap.pipelines.flows evaluate --variant v1
+   uv run python -m llmops_recap.pipelines.flows evaluate --variant v2
+   ```
+
+   Observe: ao fim de cada uma, o JSON com `hit_at_k`, `faithfulness`, `relevance` e
+   `refusal_accuracy`.
+
+3. Veja o que ficou no disco para a etapa 10:
+
+   ```bash
+   cat reports/metrics_v2.json
+   ```
+
+**Atalho / plano B:** `make etapa-04` (roda as duas avaliações em sequência).
 
 ## O que observar
 

@@ -26,14 +26,38 @@ indexa no Qdrant. **`treino-classificador`**: separa treino e teste (80/20 estra
 registra prompts e modelo no MLflow. O bootstrap do `make up` já rodou os dois uma vez; agora
 você roda de novo e vê tudo na UI.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-03
-```
+Pré-requisito: a stack no ar (`make up`), com Prefect, MLflow e Qdrant.
 
-Executa `python -m llmops_recap.pipelines.flows index` e depois `... flows train`,
-reportando ao Prefect em http://localhost:4200.
+1. Aponte o cliente do Prefect para o servidor da stack (vale para este terminal e para a
+   etapa 04):
+
+   ```bash
+   export PREFECT_API_URL=http://localhost:4200/api
+   ```
+
+   Sem isso, o Prefect sobe um servidor temporário só para a execução e os runs não aparecem
+   na UI.
+
+2. Rode o flow de indexação do corpus v1:
+
+   ```bash
+   uv run python -m llmops_recap.pipelines.flows index --version v1
+   ```
+
+   Observe: os logs de cada task em português e, no fim, "251 pontos indexados (corpus v1)."
+
+3. Rode o flow de treino do classificador:
+
+   ```bash
+   uv run python -m llmops_recap.pipelines.flows train
+   ```
+
+   Observe: a última linha, "Classificador registrado: topic-classifier versão N." (é o N que
+   a etapa 05 mostra no registry).
+
+**Atalho / plano B:** `make etapa-03` (já exporta o `PREFECT_API_URL` e roda os dois flows).
 
 ## O que observar
 

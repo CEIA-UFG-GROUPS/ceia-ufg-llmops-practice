@@ -29,21 +29,51 @@ estruturada em vez de texto). Para o resto do sistema, trocar a OpenAI por um mo
 é mudar `LLM_PROVIDER=vllm` no `.env`. Custo, privacidade e latência viram uma decisão de
 configuração, não de reescrita.
 
-## Comando
+## Comandos (na mão)
 
-```bash
-make etapa-07
-```
+Pré-requisito: `make up-gpu` (o vLLM sobe em `http://localhost:8001/v1`, API da OpenAI).
 
-Requer `make up-gpu` (o vLLM sobe em `http://localhost:8001/v1`). Roda `scripts/etapa_07.py`.
+1. A GPU e quanto o vLLM reservou dela:
+
+   ```bash
+   nvidia-smi
+   ```
+
+2. Os modelos servidos, pela mesma rota da API da OpenAI:
+
+   ```bash
+   curl -s http://localhost:8001/v1/models
+   ```
+
+   Observe: `Qwen/Qwen2.5-7B-Instruct-AWQ` com `max_model_len` 8192.
+
+3. Uma conversa comum, com `curl` puro (nenhum SDK):
+
+   ```bash
+   curl -s http://localhost:8001/v1/chat/completions -H "Content-Type: application/json" \
+     -d '{"model": "Qwen/Qwen2.5-7B-Instruct-AWQ", "messages": [{"role": "user", "content": "O que é KV cache? Uma frase."}], "max_tokens": 80}'
+   ```
+
+   Observe: `choices[0].message.content` e o bloco `usage` com os tokens de entrada e saída.
+
+4. Tool calling: o modelo devolve uma chamada de função em vez de texto.
+
+   ```bash
+   uv run python scripts/etapa_07.py
+   ```
+
+   O script repete os passos 1 e 2 e oferece a ferramenta `set_gateway_config` ao modelo.
+
+**Atalho / plano B:** `make etapa-07` roda o passo 4. Sem GPU, o script avisa e sai: assista
+na tela do monitor.
 
 ## O que observar
 
-- **Seção 1**: a saída do `nvidia-smi`, com o processo do vLLM ocupando ~60% da memória da
+- Passo 1: a saída do `nvidia-smi`, com o processo do vLLM ocupando ~60% da memória da
   RTX 4090 (pesos + KV cache pré-alocado).
-- **Seção 2**: `GET /v1/models` listando `Qwen/Qwen2.5-7B-Instruct-AWQ` com
+- Passo 2: `GET /v1/models` listando `Qwen/Qwen2.5-7B-Instruct-AWQ` com
   `max_model_len=8192`.
-- **Seção 3**: tool calling. A pergunta "Coloque o gateway em canary mandando 30% do
+- Passo 4 (seção 3 do script): tool calling. A pergunta "Coloque o gateway em canary mandando 30% do
   tráfego para a v2." com a ferramenta `set_gateway_config` oferecida; o esperado é a linha
   `O modelo pediu: set_gateway_config({"mode": "canary", "canary_weight": 30})` em vez de
   um texto (a ferramenta não é executada: quem executa é o cliente). Os tokens
