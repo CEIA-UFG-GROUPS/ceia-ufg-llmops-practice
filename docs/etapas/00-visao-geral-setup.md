@@ -90,6 +90,15 @@ docker compose -f compose.yaml -f compose.gpu.yaml --profile bootstrap run --rm 
 docker compose -f compose.yaml -f compose.gpu.yaml up -d --wait                              # 4. vLLM, RAG, gateway, MCP, Open WebUI
 ```
 
+Os dois `-f` são mesclados em uma configuração só, na ordem: o `compose.gpu.yaml` é um
+*override* aplicado por cima do `compose.yaml`. Serviços com o mesmo nome (`rag-v1`,
+`rag-v2`, `gateway`...) recebem os campos do override, serviços novos (`vllm`) são
+acrescentados e o resto (como o `minio-init`) vem do `compose.yaml` sem mudança; o resultado
+aparece em `docker compose -f compose.yaml -f compose.gpu.yaml config` (não cole essa saída
+em lugar nenhum: ela traz as chaves do `.env`). Já o `--profile bootstrap` liga os serviços
+marcados com `profiles: ["bootstrap"]`, que ficam de fora de um `up` comum e rodam uma vez,
+por nome, com `run --rm`.
+
 **Sem GPU / API externa (alternativa)**, o `make up`:
 
 ```bash

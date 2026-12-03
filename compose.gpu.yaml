@@ -1,31 +1,31 @@
-# GPU override (NVIDIA, e.g. RTX 4090). Use together with compose.yaml:
+# GPU override (NVIDIA, e.g. RTX 4090). This file is NOT a full stack: it only works
+# together with compose.yaml.
 #
 #   make up-gpu    # = docker compose -f compose.yaml -f compose.gpu.yaml ...
 #
-# Adds the vLLM server (Qwen2.5-7B-Instruct-AWQ, OpenAI-compatible, host port 8001) and
-# runs the BGE-M3 embeddings of rag-v1/rag-v2 on CUDA (image built with TORCH_VARIANT=cuda).
-# Requires the NVIDIA driver + NVIDIA Container Toolkit on the host (no sudo at run time).
+# How `-f compose.yaml -f compose.gpu.yaml` works: Docker Compose merges the files, in
+# order, into one config. This one is applied on top of compose.yaml:
+#   - a service with the same name (rag-v1, rag-v2, gateway, ...) is changed: its keys
+#     here are added to the ones in compose.yaml, and a key in both takes this value;
+#   - a new service (vllm) is added;
+#   - every other service (qdrant, mlflow, minio-init, mcp, ...) and every key not
+#     written here comes from compose.yaml unchanged. That is why
+#       docker compose -f compose.yaml -f compose.gpu.yaml --profile bootstrap run --rm minio-init
+#     finds minio-init even though it is not written here.
+# To see the merged result: docker compose -f compose.yaml -f compose.gpu.yaml config
+# (do not paste it anywhere: it contains the API keys of `.env`).
+#
+# What it changes: adds the vLLM server (Qwen2.5-7B-Instruct-AWQ, OpenAI-compatible,
+# host port 8001) and runs the BGE-M3 embeddings of rag-v1/rag-v2 on CUDA (image built
+# with TORCH_VARIANT=cuda). Requires the NVIDIA driver + NVIDIA Container Toolkit on the
+# host (no sudo at run time).
 #
 # The vLLM image is the CUDA 12.9 build (driver >= 575). With a driver >= 580 the plain
 # v0.32.0 / newer tags (CUDA 13) also work.
 
-x-gpu: &gpu
-  resources:
-    reservations:
-      devices:
-        - driver: nvidia
-          count: all
-          capabilities: [gpu]
-
-x-app-build-cuda: &app-build-cuda
-  context: .
-  dockerfile: docker/app.Dockerfile
-  args:
-    TORCH_VARIANT: cuda
-    APP_UID: ${APP_UID:-1000}
-    APP_GID: ${APP_GID:-1000}
-
 services:
+  # vllm (new service): serves the local LLM with an OpenAI-compatible API (stage 07).
+  # Host port 8001 -> container port 8000, http://localhost:8001/v1/models
   vllm:
     image: vllm/vllm-openai:v0.32.0-cu129
     # The image entrypoint is `vllm serve`; these are its arguments.
@@ -45,8 +45,17 @@ services:
     volumes:
       # Own volume: vLLM runs as root and must not write into the host HF cache.
       - vllm-hf-cache:/root/.cache/huggingface
+    # Share the host's shared memory (/dev/shm): vLLM/PyTorch need more than the small
+    # default a container gets.
     ipc: host
-    deploy: *gpu
+    # Give the container access to the NVIDIA GPUs of the host (all of them).
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
     healthcheck:
       test:
         - CMD
@@ -60,25 +69,54 @@ services:
       start_period: 900s
     restart: unless-stopped
 
+  # rag-v1 (override): CUDA image + GPU, embeddings on the GPU. Everything else
+  # (command, ports, volumes, healthcheck...) comes from compose.yaml.
   rag-v1:
     image: llmops-recap-app:0.1.0-cuda
-    build: *app-build-cuda
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      args:
+        TORCH_VARIANT: cuda
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
     environment:
+      # Only these two variables change; the rest of `environment` comes from compose.yaml.
       EMBEDDING_DEVICE: cuda
       VLLM_BASE_URL: http://vllm:8000/v1
-    deploy: *gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
+  # rag-v2 (override): same as rag-v1, plus its own LLM provider switch.
   rag-v2:
     image: llmops-recap-app:0.1.0-cuda
-    build: *app-build-cuda
+    build:
+      context: .
+      dockerfile: docker/app.Dockerfile
+      args:
+        TORCH_VARIANT: cuda
+        APP_UID: ${APP_UID:-1000}
+        APP_GID: ${APP_GID:-1000}
     environment:
       EMBEDDING_DEVICE: cuda
       VLLM_BASE_URL: http://vllm:8000/v1
       # Lets v2 run on the local model while v1 stays on the cloud provider:
       # RAG_V2_LLM_PROVIDER=vllm make up-gpu
       LLM_PROVIDER: ${RAG_V2_LLM_PROVIDER:-${LLM_PROVIDER:-openai}}
-    deploy: *gpu
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
 
+  # gateway and bootstrap (override): only point at the vLLM service.
   gateway:
     environment:
       VLLM_BASE_URL: http://vllm:8000/v1
@@ -87,11 +125,13 @@ services:
     environment:
       VLLM_BASE_URL: http://vllm:8000/v1
 
+  # open-webui (override): adds the local vLLM as one more chat connection.
   open-webui:
     environment:
-      # Same connections as compose.yaml plus the local vLLM.
+      # Same connections as compose.yaml plus the local vLLM (replaces both values).
       OPENAI_API_BASE_URLS: "http://gateway:8000/v1;https://api.openai.com/v1;https://generativelanguage.googleapis.com/v1beta/openai;http://vllm:8000/v1"
       OPENAI_API_KEYS: "gateway-no-key;${OPENAI_API_KEY:-};${GEMINI_API_KEY:-};vllm-no-key"
 
+# Extra named volume for the vLLM weights; the volumes of compose.yaml stay.
 volumes:
   vllm-hf-cache:
