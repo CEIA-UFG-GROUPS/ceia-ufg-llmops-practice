@@ -12,6 +12,8 @@
 #                      `id -u`/`id -g` so bind mounts (runtime/, HF cache) stay writable.
 #
 # The context is the repo root:  docker build -f docker/app.Dockerfile .
+# No BuildKit-only features (RUN --mount etc.): also builds with the legacy builder
+# (DOCKER_BUILDKIT=0), for machines without BuildKit/buildx.
 
 ARG PYTHON_IMAGE=python:3.11.18-slim-bookworm
 
@@ -26,7 +28,8 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
     UV_PYTHON=/usr/local/bin/python3.11 \
-    UV_PROJECT_ENVIRONMENT=/app/.venv
+    UV_PROJECT_ENVIRONMENT=/app/.venv \
+    UV_NO_CACHE=1
 
 ARG TORCH_VARIANT=cpu
 WORKDIR /app
@@ -36,8 +39,7 @@ COPY pyproject.toml uv.lock ./
 # Dependencies only (cached while the lock does not change). For the CPU variant the
 # CUDA stack (torch from PyPI, nvidia-*, cuda-*, triton) is skipped and torch is
 # installed at the locked version from the PyTorch CPU index instead.
-RUN --mount=type=cache,target=/root/.cache/uv \
-    set -eu; \
+RUN set -eu; \
     if [ "$TORCH_VARIANT" = "cpu" ]; then \
       excludes="$(python -c 'import tomllib; pkgs = tomllib.load(open("uv.lock", "rb"))["package"]; print(" ".join("--no-install-package " + p["name"] for p in pkgs if p["name"] in ("torch", "triton") or p["name"].startswith(("nvidia-", "cuda-"))))')"; \
       torch_version="$(python -c 'import tomllib; print(next(p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if p["name"] == "torch"))')"; \
@@ -53,8 +55,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 # The project itself, non-editable and without touching the dependencies above.
 COPY README.md ./
 COPY src ./src
-RUN --mount=type=cache,target=/root/.cache/uv \
-    uv pip install --python /app/.venv/bin/python --no-deps .
+RUN uv pip install --python /app/.venv/bin/python --no-deps .
 
 # ---------------------------------------------------------------- runtime
 FROM ${PYTHON_IMAGE}
