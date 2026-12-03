@@ -34,7 +34,8 @@ if [ -f .env ]; then
   echo ".env já existe (mantido)."
 else
   cp .env.example .env
-  echo "Criado .env a partir de .env.example: preencha LLM_PROVIDER e a chave da API."
+  echo "Criado .env a partir de .env.example (LLM_PROVIDER=vllm, para máquina com GPU)."
+  echo "Sem GPU: troque LLM_PROVIDER para openai ou gemini e preencha a chave da API."
 fi
 # Created here (not by Docker) so the bind mounts belong to you, not to root.
 mkdir -p runtime/logs "$HF_CACHE_DIR"

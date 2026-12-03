@@ -51,6 +51,29 @@ def test_vllm_with_gpu_suggests_up_gpu(monkeypatch):
     assert not llm.ok and not llm.critical  # vLLM only exists after `make up-gpu`
 
 
+def test_vllm_needs_no_key(monkeypatch):
+    """vLLM is local: no OPENAI/GEMINI key is required, with or without it running."""
+    monkeypatch.setattr(doctor, "has_nvidia_gpu", lambda: True)
+    settings = Settings(_env_file=ROOT / ".env.example")
+    assert settings.llm_provider == "vllm"  # the class default (GPU path)
+    assert settings.openai_api_key is None and settings.gemini_api_key is None
+
+    llm = by_name(run_checks(settings), "LLM provider")
+    assert llm.ok and "vLLM respondendo" in llm.hint
+
+    monkeypatch.setattr(doctor, "verify_key", lambda s: "conexão recusada")
+    llm = by_name(run_checks(settings), "LLM provider")
+    assert not llm.ok and not llm.critical
+    assert "API_KEY" not in llm.hint and "make up-gpu" in llm.hint
+
+
+def test_env_example_without_gpu_points_to_the_cloud_path(monkeypatch):
+    monkeypatch.setattr(doctor, "has_nvidia_gpu", lambda: False)
+    llm = by_name(run_checks(Settings(_env_file=ROOT / ".env.example")), "LLM provider")
+    assert llm.critical and not llm.ok
+    assert "openai ou gemini" in llm.hint and "make up" in llm.hint
+
+
 def test_missing_key_is_critical_and_skips_the_network(monkeypatch):
     def boom(settings):
         raise AssertionError("must not call the provider without a key")

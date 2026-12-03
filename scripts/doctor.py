@@ -7,8 +7,10 @@ in PT-BR. The exit code is 1 when any critical check fails.
 Checks: Docker and Compose v2 usable without sudo; the class ports are free (or
 already used by this stack); `.env` exists; the LLM provider key works
 (`client.models.list()` with a short timeout; the key itself is never printed);
-NVIDIA GPU -> `make up-gpu`, otherwise `make up` with a cloud provider; DVC data
-present; BGE-M3 in the Hugging Face cache; free disk space.
+`LLM_PROVIDER=vllm` (the `.env.example` default) needs no key: with a GPU it is only a
+warning until `make up-gpu` starts vLLM, without a GPU it is critical (switch to
+openai/gemini and `make up`); NVIDIA GPU -> `make up-gpu`, otherwise `make up` with a
+cloud provider; DVC data present; BGE-M3 in the Hugging Face cache; free disk space.
 
 `run_checks(settings)` returns the list of `Check`s; the system probes
 (`has_nvidia_gpu`, `verify_key`, `stack_ports`, ...) are module-level functions so
@@ -210,7 +212,8 @@ def check_env_file(env_path: Path) -> Check:
     return Check(
         "Arquivo .env",
         False,
-        "Não existe: rode `cp .env.example .env` e preencha LLM_PROVIDER e a chave.",
+        "Não existe: rode `cp .env.example .env` (padrão LLM_PROVIDER=vllm, para GPU; "
+        "sem GPU, troque para openai ou gemini e preencha a chave).",
     )
 
 
@@ -222,8 +225,9 @@ def check_llm(settings: Settings, gpu: bool) -> Check:
             return Check(
                 name,
                 False,
-                "LLM_PROVIDER=vllm precisa de GPU NVIDIA e nenhuma foi encontrada. Troque "
-                "LLM_PROVIDER para openai ou gemini no .env (e preencha a chave).",
+                "LLM_PROVIDER=vllm (padrão do .env.example) precisa de GPU NVIDIA e nenhuma "
+                "foi encontrada. Sem GPU, troque LLM_PROVIDER para openai ou gemini no .env, "
+                "preencha a chave (OPENAI_API_KEY ou GEMINI_API_KEY) e suba com `make up`.",
             )
         reason = verify_key(settings)
         if reason is None:
@@ -231,9 +235,9 @@ def check_llm(settings: Settings, gpu: bool) -> Check:
         return Check(
             name,
             False,
-            f"vLLM em {settings.vllm_base_url}: {reason}. Ele só existe depois de "
-            "`make up-gpu` (o primeiro start baixa ~5,5 GB). Até lá, use "
-            "LLM_PROVIDER=openai ou gemini.",
+            f"vLLM em {settings.vllm_base_url}: {reason}. Normal antes da aula: ele só "
+            "existe depois de `make up-gpu` (o primeiro start baixa ~5,5 GB); rode "
+            "`make doctor` de novo depois disso. Nenhuma chave é necessária para o vLLM.",
             critical=False,
         )
     env_var = KEY_ENV[provider]
