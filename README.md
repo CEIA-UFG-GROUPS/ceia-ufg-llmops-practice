@@ -9,9 +9,12 @@ dados versionados e validados, feature store, pipelines, tracking, registry,
 explicabilidade, serving, estratégias de deploy, monitoramento, CI/CD e, no final, o
 assistente exposto por um servidor **MCP** e usado pelo **Open WebUI**.
 
-A aula é um **tour guiado**: ninguém escreve código. Cada etapa é um `make etapa-NN`, e o
-monitor explica o que aparece na tela. Cada etapa tem uma página curta em
-[docs/etapas](docs/etapas/) para quem quiser revisar depois, no seu ritmo.
+A aula é um **tour guiado**: ninguém escreve código. Em cada etapa você roda **na mão** os
+comandos das próprias ferramentas (`dvc`, `feast`, os flows do Prefect, `curl` na API do
+MLflow, do vLLM e do gateway...), e o monitor explica o que aparece na tela. A
+infraestrutura (subir e derrubar a stack) fica no `make`, e cada etapa ainda tem um
+`make etapa-NN` como atalho para quem se perder. Cada etapa tem uma página curta em
+[docs/etapas](docs/etapas/) com os comandos, para copiar na aula e revisar depois.
 
 ## Arquitetura
 
@@ -92,6 +95,19 @@ O `make up` sobe a infra (Qdrant, MLflow, Prefect, MinIO), roda o bootstrap (ind
 corpus v1 e registra classificador e prompts no MLflow) e então sobe RAG v1/v2, gateway,
 MCP e Open WebUI. No fim, imprime as URLs (de novo a qualquer hora com `make urls`).
 
+Por baixo, são quatro chamadas ao Docker Compose (com GPU, acrescente
+`-f compose.yaml -f compose.gpu.yaml` a cada uma):
+
+```bash
+docker compose up -d --wait qdrant mlflow prefect minio   # infra
+docker compose --profile bootstrap run --rm minio-init    # bucket do DVC no MinIO
+docker compose --profile bootstrap run --rm bootstrap     # indexa o v1, registra no MLflow
+docker compose up -d --wait                               # RAG, gateway, MCP, Open WebUI
+```
+
+O `make up` também exporta `APP_UID`/`APP_GID` (seu usuário) e cria `runtime/logs`; detalhes
+na [etapa 00](docs/etapas/00-visao-geral-setup.md#o-que-o-make-up-faz-por-baixo).
+
 ## Modo 4090 x modo notebook
 
 | | Máquina com GPU (RTX 4090) | Notebook sem GPU |
@@ -108,21 +124,25 @@ Na 4090, dá para colocar só a v2 no modelo local e deixar a v1 na nuvem:
 
 ## Etapas da aula
 
-| Nº | Tema(s) do grupo | Comando | Min | Guia |
+| Nº | Tema(s) do grupo | Comando principal (na mão) | Min | Guia |
 |---|---|---|---|---|
-| 00 | Visão geral e setup | `make etapa-00` | 5 | [00](docs/etapas/00-visao-geral-setup.md) |
-| 01 | Data Version Control + validação de dados | `make etapa-01` | 8 | [01](docs/etapas/01-dados-dvc-validacao.md) |
-| 02 | Feature Store (Feast) | `make etapa-02` | 5 | [02](docs/etapas/02-feature-store-feast.md) |
-| 03 | Pipelines (Prefect) | `make etapa-03` | 8 | [03](docs/etapas/03-pipelines-prefect.md) |
-| 04 | Experiment tracking + avaliação de RAG (MLflow) | `make etapa-04` | 8 | [04](docs/etapas/04-tracking-avaliacao-mlflow.md) |
-| 05 | Model Registry (MLflow) | `make etapa-05` | 4 | [05](docs/etapas/05-model-registry.md) |
-| 06 | Explainability e Fairness (SHAP) | `make etapa-06` | 5 | [06](docs/etapas/06-explicabilidade-fairness-shap.md) |
-| 07 | Serving de modelos pesados (vLLM) | `make etapa-07` | 5 | [07](docs/etapas/07-serving-vllm.md) |
-| 08 | Estratégias de deploy (canary, blue-green, shadow) | `make etapa-08` | 8 | [08](docs/etapas/08-estrategias-deploy-gateway.md) |
-| 09 | Monitoramento e data drift (Evidently) | `make etapa-09` | 6 | [09](docs/etapas/09-monitoramento-drift-evidently.md) |
-| 10 | CI/CD for ML (GitHub Actions + CML) | `make etapa-10` | 6 | [10](docs/etapas/10-cicd-github-actions-cml.md) |
-| 11 | Grand finale: MCP + Open WebUI | `make etapa-11` | 8 | [11](docs/etapas/11-mcp-open-webui.md) |
+| 00 | Visão geral e setup | `make etapa-00` (infra) | 5 | [00](docs/etapas/00-visao-geral-setup.md) |
+| 01 | Data Version Control + validação de dados | `uv run dvc pull` | 8 | [01](docs/etapas/01-dados-dvc-validacao.md) |
+| 02 | Feature Store (Feast) | `uv run feast -c feature_repo apply` | 5 | [02](docs/etapas/02-feature-store-feast.md) |
+| 03 | Pipelines (Prefect) | `uv run python -m llmops_recap.pipelines.flows index` | 8 | [03](docs/etapas/03-pipelines-prefect.md) |
+| 04 | Experiment tracking + avaliação de RAG (MLflow) | `uv run python -m llmops_recap.pipelines.flows evaluate --variant v1` | 8 | [04](docs/etapas/04-tracking-avaliacao-mlflow.md) |
+| 05 | Model Registry (MLflow) | `curl` no alias `champion` (API REST do MLflow) | 4 | [05](docs/etapas/05-model-registry.md) |
+| 06 | Explainability e Fairness (SHAP) | `uv run python -m llmops_recap.classifier.train --shap-png reports/shap_summary.png` | 5 | [06](docs/etapas/06-explicabilidade-fairness-shap.md) |
+| 07 | Serving de modelos pesados (vLLM) | `curl localhost:8001/v1/models` | 5 | [07](docs/etapas/07-serving-vllm.md) |
+| 08 | Estratégias de deploy (canary, blue-green, shadow) | `curl -X PUT localhost:8000/admin/config` | 8 | [08](docs/etapas/08-estrategias-deploy-gateway.md) |
+| 09 | Monitoramento e data drift (Evidently) | `uv run python -m llmops_recap.monitoring.drift` | 6 | [09](docs/etapas/09-monitoramento-drift-evidently.md) |
+| 10 | CI/CD for ML (GitHub Actions + CML) | `uv run python scripts/cml_report.py` + `gh pr create` | 6 | [10](docs/etapas/10-cicd-github-actions-cml.md) |
+| 11 | Grand finale: MCP + Open WebUI | `uv run python scripts/etapa_11.py` + Open WebUI | 8 | [11](docs/etapas/11-mcp-open-webui.md) |
 | B | Bônus para casa: Kubernetes (kind) | `make k8s-up` | casa | [bônus](docs/etapas/bonus-kubernetes.md) |
+
+A coluna mostra só o comando mais representativo: a sequência completa (2 a 5 comandos)
+está no guia de cada etapa, na seção "Comandos (na mão)". Se alguém se perder,
+`make etapa-NN` roda a etapa inteira de uma vez.
 
 Total: 76 min + ~4 min de folga. O roteiro de quem conduz está em
 [ROTEIRO-MONITOR.md](ROTEIRO-MONITOR.md).
@@ -144,8 +164,8 @@ provider e sugere trocar `LLM_PROVIDER`. Para trocar: edite `LLM_PROVIDER` (e a 
 `.env` e recrie só os serviços do RAG com `docker compose up -d rag-v1 rag-v2` (com GPU:
 `docker compose -f compose.yaml -f compose.gpu.yaml up -d rag-v1 rag-v2`). Os containers só
 leem o `.env` quando são criados, e em CPU eles levam alguns minutos para recarregar o
-BGE-M3. Os scripts das etapas que rodam no host (`make etapa-04`, por exemplo) leem o
-`.env` a cada execução, sem reiniciar nada.
+BGE-M3. Os comandos das etapas que rodam no host (a avaliação da etapa 04, por exemplo)
+leem o `.env` a cada execução, sem reiniciar nada.
 
 **Sem GPU.** Use `make up` e um provider de nuvem. `LLM_PROVIDER=vllm` sem GPU não gera
 stack trace: o RAG responde 503 dizendo que o vLLM não está acessível. Na etapa 07, assista
@@ -153,8 +173,9 @@ o monitor.
 
 **`dvc pull` falhou.** O remote `public` (`.dvc/config`) é um Hugging Face Dataset público
 lido por HTTP, sem login. Falha quase sempre é rede ou proxy: rode de novo
-`uv run dvc pull -r public` (o `make setup` só avisa e segue; o `make etapa-01` para no
-`dvc pull`). Se o Hugging Face estiver fora do ar, peça os arquivos de `data/` a um monitor.
+`uv run dvc pull -r public` (o `make setup` só avisa e segue). Se os dados já estão na
+máquina, os outros comandos da etapa 01 funcionam mesmo assim. Se o Hugging Face estiver
+fora do ar, peça os arquivos de `data/` a um monitor.
 
 **Primeiro start lento.** RAG v1/v2 e MCP carregam o BGE-M3 (~2 GB) **antes** de abrir a
 porta, e o healthcheck tem até 4 minutos de tolerância: em CPU, o `make up` pode ficar

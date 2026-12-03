@@ -11,8 +11,11 @@ ferramentas MLOps, exposto por um servidor MCP e usado via Open WebUI.
 
 ## Formato da aula
 
-- **Tour guiado, tudo pronto**: ninguém escreve código na aula. Cada etapa é `make etapa-NN`; o
-  monitor explica o que aparece. O repo também serve como material de estudo depois.
+- **Tour guiado, tudo pronto**: ninguém escreve código na aula. Em cada etapa o monitor
+  roda **na mão** 2–5 comandos das próprias ferramentas (`dvc`, `feast`, flows do Prefect,
+  `curl` no MLflow/vLLM/gateway...), listados na doc da etapa, e explica o que aparece; a
+  infra (`setup`, `doctor`, `up`, `down`...) fica no `make`, e `make etapa-NN` continua como
+  atalho / plano B. O repo também serve como material de estudo depois.
 - **1 monitor conduz** (live), **monitores de apoio** tiram dúvidas.
 - **Nível misto**: cada etapa tem doc curta autoexplicativa.
 - **Setup antes da aula**: `make setup` + `make doctor` dias antes; a aula começa com tudo verde.
