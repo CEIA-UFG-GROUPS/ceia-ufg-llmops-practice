@@ -1,7 +1,8 @@
 """Feast definitions for per-chunk features used to rerank retrieval hits.
 
 The offline source is `data/features/chunk_stats.parquet` (sibling of this repo), written by
-`llmops_recap.features.store.materialize` before `apply` + `materialize_incremental`.
+`llmops_recap.features.store.materialize` before `apply` + `materialize_incremental` (or,
+by hand, by `python -m llmops_recap.features.store` before `feast apply`).
 """
 
 from datetime import timedelta

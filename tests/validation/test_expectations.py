@@ -3,7 +3,7 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from llmops_recap.validation.expectations import ValidationResult, validate_chunks
+from llmops_recap.validation.expectations import ValidationResult, main, validate_chunks
 
 
 def make_df(rows: list[dict]) -> pd.DataFrame:
@@ -54,3 +54,18 @@ def test_validation_flags_unknown_lang_and_too_long_text():
     r = validate_chunks(df)
     assert not r.success
     assert any("lang" in f for f in r.failures) and any("text" in f for f in r.failures)
+
+
+def test_cli_passes_on_good_parquet_and_fails_on_bad(tmp_path, capsys, good_df):
+    good = tmp_path / "good.parquet"
+    good_df.to_parquet(good, index=False)
+    main(["--chunks", str(good)])
+    assert "Resultado: APROVADO" in capsys.readouterr().out
+
+    bad = tmp_path / "bad.parquet"
+    make_df([{"topic": "astrology"}]).to_parquet(bad, index=False)
+    with pytest.raises(SystemExit) as exc:
+        main(["--chunks", str(bad)])
+    assert exc.value.code == 1
+    out = capsys.readouterr().out
+    assert "Resultado: REPROVADO" in out and "topic" in out

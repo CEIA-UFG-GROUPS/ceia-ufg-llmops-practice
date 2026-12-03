@@ -3,6 +3,10 @@
 Feast objects and the source-quality table live in `feature_repo/definitions.py`; this
 module computes the offline parquet, applies the repo, materializes it to the SQLite online
 store and reads features back for `rerank`.
+
+Run (writes only the offline parquet; then `feast -c feature_repo apply` and
+`feast -c feature_repo materialize-incremental <now>` do the rest, as in stage 02):
+  python -m llmops_recap.features.store
 """
 
 import importlib.util
@@ -74,6 +78,25 @@ def compute_chunk_stats(
     )
 
 
+def write_offline_stats(
+    repo_path: str | Path = DEFAULT_REPO_PATH,
+    *,
+    chunks: pd.DataFrame | None = None,
+    chunks_path: str | Path = DEFAULT_CHUNKS_PATH,
+    today: date | None = None,
+) -> Path:
+    """Compute the chunk features and write the offline parquet the FeatureView reads."""
+    defs = load_definitions(repo_path)
+    if chunks is None:
+        chunks = pd.read_parquet(chunks_path)
+    stats = compute_chunk_stats(chunks, today or date.today(), repo_path=repo_path)
+    out = Path(defs.CHUNK_STATS_PATH)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    stats.to_parquet(out, index=False)
+    logger.info("Wrote %d chunk stats rows to %s", len(stats), out)
+    return out
+
+
 def materialize(
     repo_path: str | Path = DEFAULT_REPO_PATH,
     *,
@@ -85,13 +108,7 @@ def materialize(
     from feast import FeatureStore
 
     defs = load_definitions(repo_path)
-    if chunks is None:
-        chunks = pd.read_parquet(chunks_path)
-    stats = compute_chunk_stats(chunks, today or date.today(), repo_path=repo_path)
-    out = Path(defs.CHUNK_STATS_PATH)
-    out.parent.mkdir(parents=True, exist_ok=True)
-    stats.to_parquet(out, index=False)
-    logger.info("Wrote %d chunk stats rows to %s", len(stats), out)
+    write_offline_stats(repo_path, chunks=chunks, chunks_path=chunks_path, today=today)
 
     fs = FeatureStore(repo_path=str(Path(repo_path).resolve()))
     fs.apply([defs.chunk, defs.chunk_stats_source, defs.chunk_stats])
@@ -139,3 +156,35 @@ def rerank(hits: list[Hit], stats: pd.DataFrame) -> list[Hit]:
         factor = (1 + 0.1 * quality) * (1 - min(freshness, MAX_FRESHNESS_DAYS) / 3650)
         reranked.append(replace(hit, score=hit.score * factor))
     return sorted(reranked, key=lambda h: h.score, reverse=True)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Write the offline parquet; `feast apply` / `feast materialize-incremental` come next."""
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        description="Calcula as features por chunk e grava o parquet offline do Feast."
+    )
+    parser.add_argument("--chunks", type=Path, default=DEFAULT_CHUNKS_PATH)
+    parser.add_argument("--repo", type=Path, default=Path(DEFAULT_REPO_PATH))
+    args = parser.parse_args(argv)
+
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # accents on any terminal locale
+    if not args.chunks.exists():
+        raise SystemExit(f"Erro: {args.chunks.as_posix()} não encontrado. Rode `dvc pull`.")
+    out = write_offline_stats(args.repo, chunks_path=args.chunks)
+    stats = pd.read_parquet(out)
+    shown = out.relative_to(Path.cwd()) if out.is_relative_to(Path.cwd()) else out
+    print(f"{len(stats)} linhas de features -> {shown.as_posix()}")
+    with pd.option_context("display.width", 120):
+        print(stats.head(3).to_string(index=False))
+    print(
+        f"Próximo passo: feast -c {args.repo.as_posix()} apply  e  "
+        f"feast -c {args.repo.as_posix()} materialize-incremental <agora em ISO 8601>"
+    )
+
+
+if __name__ == "__main__":
+    main()

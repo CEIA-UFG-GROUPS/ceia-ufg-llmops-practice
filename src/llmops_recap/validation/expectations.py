@@ -1,6 +1,9 @@
 """Great Expectations checks for the chunks DataFrame.
 
 Uses GX 1.x with an ephemeral (in-memory) Data Context: nothing is written to disk.
+
+Run (exit code 1 when the contract fails):
+  python -m llmops_recap.validation.expectations --chunks data/corpus/chunks.parquet
 """
 
 import logging
@@ -72,3 +75,38 @@ def validate_chunks(df: pd.DataFrame) -> ValidationResult:
     run = batch.validate(suite, result_format="SUMMARY")
     failures = [_describe_failure(r) for r in run.results if not r.success]
     return ValidationResult(success=bool(run.success) and not failures, failures=failures)
+
+
+def main(argv: list[str] | None = None) -> None:
+    """Validate a chunks parquet against the contract; exit code 1 when it fails."""
+    import argparse
+    import sys
+    from pathlib import Path
+
+    parser = argparse.ArgumentParser(description="Valida os chunks contra o contrato de dados.")
+    parser.add_argument("--chunks", type=Path, default=Path("data/corpus/chunks.parquet"))
+    args = parser.parse_args(argv)
+
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8")  # accents on any terminal locale
+    if not args.chunks.exists():
+        raise SystemExit(f"Erro: {args.chunks.as_posix()} não encontrado. Rode `dvc pull`.")
+    df = pd.read_parquet(args.chunks)
+    print(
+        f"{args.chunks.as_posix()}: {len(df)} chunks, {df['source'].nunique()} arquivos, "
+        f"{df['topic'].nunique()} tópicos"
+    )
+    for expectation in build_expectations():
+        print(f"  - {expectation.expectation_type} (coluna {expectation.column})")
+    result = validate_chunks(df)
+    if result.success:
+        print("Resultado: APROVADO")
+        return
+    print("Resultado: REPROVADO")
+    for failure in result.failures:
+        print(f"  x {failure}")
+    sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

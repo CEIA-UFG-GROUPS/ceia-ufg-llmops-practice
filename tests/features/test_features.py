@@ -9,6 +9,7 @@ from llmops_recap.features.store import (
     compute_chunk_stats,
     get_online_stats,
     load_definitions,
+    main,
     materialize,
     rerank,
 )
@@ -116,3 +117,16 @@ def test_feast_apply_and_online_roundtrip(tmp_path):
 
     hits = [Hit("ghost", "t", "s", "dvc", 0.5), Hit("c1", "t", "s", "dvc", 0.5)]
     assert [h.chunk_id for h in rerank(hits, online)] == ["c1", "ghost"]
+
+
+def test_cli_writes_offline_parquet(tmp_path, capsys):
+    repo = tmp_path / "feature_repo"
+    shutil.copytree(REPO, repo, ignore=shutil.ignore_patterns("__pycache__", "data"))
+    chunks = tmp_path / "chunks.parquet"
+    _chunks().to_parquet(chunks, index=False)
+
+    main(["--chunks", str(chunks), "--repo", str(repo)])
+
+    stats = pd.read_parquet(tmp_path / "data" / "features" / "chunk_stats.parquet")
+    assert stats["chunk_id"].tolist() == ["c1", "c2", "c3"]
+    assert "3 linhas de features" in capsys.readouterr().out
