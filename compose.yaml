@@ -12,7 +12,7 @@
 #   4. Client             open-webui
 #   5. Volumes and network
 #
-# Host ports (Global Constraints): gateway 8000, rag-v1 8101, rag-v2 8102, MLflow 5000,
+# Host ports: gateway 8000, rag-v1 8101, rag-v2 8102, MLflow 5000,
 # Prefect 4200, Qdrant 6333, MinIO 9000/9001, MCP 8765, Open WebUI 3000.
 #
 # Secrets come from `.env` (env_file + interpolation). Do not paste the output of
